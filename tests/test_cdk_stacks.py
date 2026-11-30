@@ -149,8 +149,8 @@ WEEKLY_RESEED = (
 
 def test_the_dev_database_reseeds_itself_once_a_week():
     """Fixture dates are relative to the day they load, so a week after a
-    reseed nothing sits at the 7/3/1 reminder thresholds. Weekly rather than
-    daily because a week is how long one hearing takes to collect all three
+    reseed nothing sits at the 7/1 reminder thresholds. Weekly rather than
+    daily because a week is how long one hearing takes to collect both
     reminders, and a daily reseed would re-anchor it before its second."""
     _, reminder = synth(local=False)
 

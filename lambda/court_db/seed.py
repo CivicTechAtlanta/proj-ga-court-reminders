@@ -34,7 +34,7 @@ TABLES = [
 # The clean case the fixtures anchor at each reminder lead time, keyed by days
 # out. One hearing and one cell number each, which is what makes them the
 # rows worth pointing at a real phone (see use_test_phone).
-LADDER_CASES = {7: "CR-2026-000112", 3: "CR-2026-000113", 1: "CR-2026-000114"}
+LADDER_CASES = {7: "CR-2026-000112", 1: "CR-2026-000114"}
 
 # Identifiers unquoted per ADR 002, and the same %(name)s paramstyle on both
 # engines, so this one statement runs on Postgres and SQL Server alike.
@@ -118,14 +118,14 @@ def _count_rows(cursor, table):
 
 
 def use_test_phone(config, number, connect=None) -> dict:
-    """Point the reminder ladder's three cases at one real phone number.
+    """Point the reminder ladder's cases at one real phone number.
 
     The fixtures otherwise carry nothing but reserved 555-01XX numbers, which
     cannot ring anybody. Testing the whole path to a handset needs a number
     that can, so this rewrites the phone row behind the clean case at each
-    lead time -- CR-2026-000112, -000113 and -000114 -- and nothing else.
-    Every dirty row the fixtures exist to exercise is left alone, and one
-    person then has a hearing seven, three and one day out.
+    lead time -- CR-2026-000112 and -000114 -- and nothing else. Every dirty
+    row the fixtures exist to exercise is left alone, and one person then has
+    a hearing seven days out and another one day out.
 
     `number` must already be normalized (the caller validates, because the
     message that comes back from a bad one belongs where somebody can read

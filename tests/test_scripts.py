@@ -157,7 +157,7 @@ def reseed_summary(counts=None, **top_level):
             "engine": "postgres",
             "database": "courtdb",
             "row_counts": {"tblCase": 14, "tblCaseEvent": 28},
-            "hearings_by_lead_time": {"7": 12, "3": 3, "1": 2, **(counts or {})},
+            "hearings_by_lead_time": {"7": 12, "1": 2, **(counts or {})},
             **top_level,
         }
     )
@@ -189,19 +189,18 @@ def test_reseed_runs_the_seed_lambda_and_reports_every_lead_time(monkeypatch, ca
     assert "tblCaseEvent 28" in lines
     # Days named rather than numbered: the report is read, not parsed.
     assert "seven days out 12" in lines
-    assert "three days out 3" in lines
     assert "one day out 2" in lines
 
 
 def test_reseed_fails_when_a_lead_time_has_nothing_to_fire_on(monkeypatch, capsys):
     """A seed that leaves a threshold empty is worse than a loud failure: the
     reminder run that finds nothing looks exactly like one with nothing due."""
-    fake_loader(monkeypatch, summary=reseed_summary({"3": 0}))
+    fake_loader(monkeypatch, summary=reseed_summary({"1": 0}))
 
     assert local_reseed.main([]) == 1
 
     error = capsys.readouterr().err
-    assert "three days out" in error
+    assert "one day out" in error
     assert "lambda/court_db/seed/" in error
 
 
@@ -236,7 +235,6 @@ def test_reseed_passes_a_normalized_phone_and_says_which_cases_took_it(
                 "number": "***1234",
                 "cases": {
                     "7": "CR-2026-000112",
-                    "3": "CR-2026-000113",
                     "1": "CR-2026-000114",
                 },
             }
@@ -250,7 +248,6 @@ def test_reseed_passes_a_normalized_phone_and_says_which_cases_took_it(
     out = capsys.readouterr().out
     lines = [" ".join(line.split()) for line in out.splitlines()]
     assert "seven days out CR-2026-000112" in lines
-    assert "three days out CR-2026-000113" in lines
     assert "one day out CR-2026-000114" in lines
     # The whole number never reaches the terminal, only its last four digits.
     assert "***1234" in out

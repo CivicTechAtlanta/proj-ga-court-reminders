@@ -7,7 +7,7 @@
 Runs the CourtBotDatabaseLoader Lambda in Floci, the same one that seeds the
 database during a deploy: it drops every table and reloads the fixtures with
 their dates re-anchored to today. Re-anchoring is the point. A hearing that
-was seven days out yesterday is six days out now, so within a week the 7/3/1
+was seven days out yesterday is six days out now, so within a week the 7/1
 reminder thresholds stop matching anything and the fixtures are untestable
 until somebody reseeds.
 
@@ -19,10 +19,10 @@ Everything in the database is destroyed, including anything added by hand.
 
 --phone puts your own handset in the fixtures: the clean case at each lead
 time gets that number instead of its reserved 555-01XX one, so one person
-has a hearing seven, three and one day out and can watch all three reminders
-arrive. Every other row keeps its unreachable number. It is an argument
-rather than a setting on purpose, the same rule `./script/sms/verify` follows,
-so no stored value can quietly become the destination.
+has a hearing seven days out and another one day out and can watch both
+reminders arrive. Every other row keeps its unreachable number. It is an
+argument rather than a setting on purpose, the same rule `./script/sms/verify`
+follows, so no stored value can quietly become the destination.
 
 Exits non-zero when a lead time comes back with no hearings, because a
 reseed that leaves a threshold with nothing to find is not worth testing
@@ -46,7 +46,7 @@ from truedialog import mask, normalize_us_phone  # noqa: E402
 LOADER = "CourtBotDatabaseLoader"
 
 # Reads better in a report than a bare number of days.
-LEAD_TIME_LABELS = {"7": "seven days out", "3": "three days out", "1": "one day out"}
+LEAD_TIME_LABELS = {"7": "seven days out", "1": "one day out"}
 
 
 def _label(days: str) -> str:

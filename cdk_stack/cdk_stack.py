@@ -49,7 +49,7 @@ SENT_LOG_RETENTION = Duration.days(30)
 # When the AWS dev database reseeds itself: once a week, in the small hours
 # in Georgia, so the fixture dates are re-anchored before anyone opens the
 # environment and before that day's reminder run reads them. Weekly because
-# a week is one hearing's whole pass through the 7/3/1 reminders (see
+# a week is one hearing's whole pass through the 7/1 reminders (see
 # _weekly_reseed).
 RESEED_WEEKDAY = "MON"
 RESEED_HOUR_UTC = "7"
@@ -206,8 +206,8 @@ class CourtReminderStack(Stack):
     ) -> None:
         """The daily run that fills the outbox queue.
 
-        CourtBotMain asks the court database who has a hearing seven, three
-        and one day out and queues a text for each. EventBridge invokes it
+        CourtBotMain asks the court database who has a hearing seven days
+        or one day out and queues a text for each. EventBridge invokes it
         once a day and nothing else triggers it, so the schedule below is
         the only thing that makes a reminder happen.
 
@@ -387,10 +387,10 @@ class CourtReminderStack(Stack):
 
         A week is also exactly one hearing's pass through the reminders. The
         clean case seeded seven days out is texted seven days out on the
-        reseed day, three days out four days later and one day out on the
-        sixth, and the next reseed replaces it on the morning of its hearing.
-        That lets a tester follow one hearing through all three reminders.
-        Reseeding daily would re-anchor it before its second.
+        reseed day and one day out six days later, and the next reseed
+        replaces it on the morning of its hearing. That lets a tester follow
+        one hearing through both reminders. Reseeding daily would re-anchor
+        it before its second.
 
         This reloads through the same Lambda, which drops and recreates every
         table, so anything entered in the dev database by hand, a tester's

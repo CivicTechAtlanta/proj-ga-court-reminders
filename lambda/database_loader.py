@@ -39,7 +39,7 @@ PHYSICAL_RESOURCE_ID = "court-database-seed"
 # The lead times the reminder workflow texts on. The fixtures anchor a clean
 # case at each one, so a seed that reports a zero here has gone stale or
 # loaded something unexpected.
-REMINDER_LEAD_TIMES = (7, 3, 1)
+REMINDER_LEAD_TIMES = (7, 1)
 
 
 def handler(event, context):

@@ -50,12 +50,12 @@ def test_loader_reports_the_expected_row_counts(sqlserver_config):
     assert summary["row_counts"] == {
         "tblLookup": 4,
         "tblEventType": 5,
-        "tblParty": 18,
-        "tblCase": 14,
-        "tblCaseParty": 18,
-        "tblPartyPhone": 21,
+        "tblParty": 17,
+        "tblCase": 13,
+        "tblCaseParty": 17,
+        "tblPartyPhone": 20,
         "tblEvent": 6,
-        "tblCaseEvent": 28,
+        "tblCaseEvent": 27,
     }
 
 
@@ -73,16 +73,15 @@ def test_sqlserver_returns_the_documented_hearings(sqlserver_config):
 
 
 def test_sqlserver_fills_every_reminder_lead_time(sqlserver_config):
-    """The 7/3/1 ladder the fixtures anchor, on the engine AWS actually runs.
+    """The 7/1 ladder the fixtures anchor, on the engine AWS actually runs.
     A zero here means a reminder threshold has nothing to fire on right after
     a seed. Every count matches Postgres exactly."""
     config, _ = sqlserver_config
     repository = SqlServerCourtCaseRepository(config)
-    counts = {days: len(repository.upcoming_hearings(days)) for days in (7, 3, 1)}
-    assert counts == {7: SEVEN_DAY_ROWS, 3: 3, 1: 2}
+    counts = {days: len(repository.upcoming_hearings(days)) for days in (7, 1)}
+    assert counts == {7: SEVEN_DAY_ROWS, 1: 2}
     for days, case_number in (
         (7, "CR-2026-000112"),
-        (3, "CR-2026-000113"),
         (1, "CR-2026-000114"),
     ):
         matching = [
