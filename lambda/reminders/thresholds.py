@@ -45,7 +45,7 @@ class ReminderThreshold(Enum):
     """How far ahead of a hearing a reminder goes out.
 
     Declared in the order the daily run works through them, counting down,
-    matching the 7/3/1 cadence in ADR 006.
+    matching the standard flow's 7/1 cadence.
     """
 
     SEVEN_DAYS = 7

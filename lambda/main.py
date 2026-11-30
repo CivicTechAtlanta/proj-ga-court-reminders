@@ -2,7 +2,7 @@
 
 The producer end of the reminder pipeline, and the only thing on a
 schedule: CourtBotDailyReminders invokes it once a day, it asks the court
-database who has a hearing seven, three and one day out, turns each of
+database who has a hearing seven days or one day out, turns each of
 those into a text, and puts them on the outbox queue for
 CourtBotMessageSender to deliver.
 

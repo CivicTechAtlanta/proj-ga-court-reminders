@@ -228,7 +228,7 @@ def test_each_threshold_gets_its_own_id_for_one_hearing():
         .reminder_id
         for threshold in ReminderThreshold
     }
-    assert len(ids) == 3
+    assert len(ids) == 2
 
 
 def test_two_numbers_on_one_hearing_are_two_reminders():

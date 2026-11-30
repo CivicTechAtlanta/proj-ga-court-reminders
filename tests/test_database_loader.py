@@ -6,6 +6,7 @@ import pytest
 
 import database_loader
 from court_db import DatabaseConfig
+from reminders import ReminderThreshold
 
 
 def sqlserver_config():
@@ -23,7 +24,7 @@ class FakeRepository:
     """A different count per lead time, so a summary that mixed two of them
     up could not pass."""
 
-    COUNTS = {7: 12, 3: 3, 1: 2}
+    COUNTS = {7: 12, 1: 2}
 
     def upcoming_hearings(self, days_ahead=7):
         return [object()] * self.COUNTS[days_ahead]
@@ -62,7 +63,7 @@ def seeded(monkeypatch):
         "use_test_phone",
         lambda config, number: (
             calls.setdefault("phones", []).append(number)
-            or {"7": "CR-2026-000112", "3": "CR-2026-000113", "1": "CR-2026-000114"}
+            or {"7": "CR-2026-000112", "1": "CR-2026-000114"}
         ),
     )
     monkeypatch.setattr(
@@ -85,7 +86,7 @@ def test_create_seeds_and_answers_cloudformation_with_data(seeded):
     assert body["RequestId"] == "req-1"
     assert body["LogicalResourceId"] == "CourtDatabaseSeed"
     assert body["Data"]["UpcomingHearings"] == "12"
-    assert json.loads(body["Data"]["HearingsByLeadTime"]) == {"7": 12, "3": 3, "1": 2}
+    assert json.loads(body["Data"]["HearingsByLeadTime"]) == {"7": 12, "1": 2}
     assert json.loads(body["Data"]["RowCounts"]) == {"tblCase": 11}
 
 
@@ -126,7 +127,7 @@ def test_direct_invoke_returns_the_summary(seeded):
     summary = database_loader.handler({}, None)
     # Every lead time the reminder workflow texts on, counted in one pass, so
     # a reseed reports whether each threshold has anything to find.
-    assert summary["hearings_by_lead_time"] == {"7": 12, "3": 3, "1": 2}
+    assert summary["hearings_by_lead_time"] == {"7": 12, "1": 2}
     # The seven-day window keeps a key of its own: the stack output and
     # `./script/db/verify` both mean that one specifically.
     assert summary["upcoming_hearings"] == 12
@@ -135,7 +136,9 @@ def test_direct_invoke_returns_the_summary(seeded):
 
 
 def test_the_reported_lead_times_are_the_ones_the_reminders_use():
-    assert database_loader.REMINDER_LEAD_TIMES == (7, 3, 1)
+    assert database_loader.REMINDER_LEAD_TIMES == tuple(
+        threshold.days for threshold in ReminderThreshold
+    )
 
 
 def test_send_response_puts_json_to_the_response_url():
@@ -179,7 +182,6 @@ def test_a_phone_in_the_event_points_the_ladder_at_it(seeded):
     assert seeded["phones"] == ["+14045551234"]
     assert summary["test_phone"]["cases"] == {
         "7": "CR-2026-000112",
-        "3": "CR-2026-000113",
         "1": "CR-2026-000114",
     }
     # Masked in the summary: this is printed, and CloudWatch keeps logs for

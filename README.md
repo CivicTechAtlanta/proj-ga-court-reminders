@@ -127,9 +127,9 @@ Local Lambdas are ready. Run: ./script/run CourtBotMain script_helpers/events/he
 
 ### Step 5: Try it
 
-Invoke the main Lambda, which asks the database who has a hearing seven,
-three and one day out and reports the reminders due for each (eight, three
-and two right after a start):
+Invoke the main Lambda, which asks the database who has a hearing seven days
+or one day out and reports the reminders due for each (eight and two right
+after a start):
 
 ```bash
 ./script/run CourtBotMain
@@ -230,7 +230,7 @@ event-source mappings, retries, or a DLQ.
 | Command | What it does |
 |---|---|
 | `./script/db/psql` | open a `psql` shell against the database |
-| `./script/db/reset` | re-seed the database, re-anchoring the 7/3/1 fixture dates |
+| `./script/db/reset` | re-seed the database, re-anchoring the 7/1 fixture dates |
 | `./script/db/reset +1...` | the same, with your own number on the case at each lead time |
 | `./script/db/verify` | verify database exists and data exists with expected row counts |
 
@@ -472,7 +472,7 @@ can quietly become the destination.
 ### The daily reminder run
 
 `CourtBotMain` is the producer: once a day it asks the court database who has
-a hearing seven, three and one day out, turns each into a text, and puts it on
+a hearing seven days or one day out, turns each into a text, and puts it on
 the outbox queue. `CourtBotDailyReminders`, an EventBridge rule, is the only
 thing that invokes it.
 
@@ -483,7 +483,7 @@ EventBridge -> CourtBotMain -> CourtBotOutbox -> CourtBotMessageSender
 The message copy lives in `lambda/reminders/thresholds.py`, one class per
 threshold with one `message()` each. Everything around it -- the query window,
 phone normalization, the ids, batching and queueing -- is in
-`lambda/reminders/logic.py` and is the same for all three.
+`lambda/reminders/logic.py` and is the same for both.
 
 **Nothing is texted yet.** The stack deploys with `REMINDERS_DRY_RUN` set, so
 a run generates the reminders, reports them, and queues nothing. Clearing that
@@ -510,7 +510,7 @@ is 8am in Georgia in winter and 9am in summer.
 
 The scheduled run and an empty event are the same thing. `./script/run CourtBotMain`
 sends `{}` when given no event file, and that is what EventBridge delivers: no
-threshold named, so all three run. Nothing else needs setting up, and there is
+threshold named, so both run. Nothing else needs setting up, and there is
 no way to make the rule itself fire early.
 
 ```bash
@@ -551,7 +551,7 @@ then picks each message up and fails on the TrueDialog credentials unless
 
 | Symptom | Cause |
 |---|---|
-| `THREE_DAYS` and `ONE_DAY` report far fewer than `SEVEN_DAYS` | expected: the fixtures are densest at seven days. A fresh seed holds 13 hearings there against 3 and 2 |
+| `ONE_DAY` reports far fewer than `SEVEN_DAYS` | expected: the fixtures are densest at seven days. A fresh seed holds 13 hearings there against 2 |
 | every threshold reports `0` hearings | the fixture dates have drifted past their window; `./script/db/reset` |
 | `queued` stays `0` | `REMINDERS_DRY_RUN`, which is the default |
 | a copy edit does not show up | `./script/redeploy` has not run |
@@ -627,8 +627,8 @@ That catches the obvious cases. It is a habit, not a guarantee.
 
 ## Testing the reminder cadences
 
-Reminders go out three times before a hearing: seven days, three days and one
-day. This section gets you a database with something at each of those marks,
+Reminders go out twice before a hearing: seven days before and one day
+before. This section gets you a database with something at each of those marks,
 and puts your own phone in it, so that whatever reads the database finds you
 rather than an unreachable test number.
 
@@ -643,8 +643,8 @@ your number into the fixtures and you drive the send yourself — see
 ### Why you have to reseed
 
 The fixtures are anchored to the day they load. A hearing that was seven days
-out yesterday is six days out today, so within a week nothing sits at seven,
-three or one day and the reminder query comes back empty. Nothing is broken;
+out yesterday is six days out today, so within a week nothing sits at seven
+days or one day and the reminder query comes back empty. Nothing is broken;
 the data has just drifted past the thresholds.
 
 Reseeding re-anchors everything to today:
@@ -659,20 +659,19 @@ reseeded postgres/courtdb
 rows loaded
   tblLookup         4
   tblEventType      5
-  tblParty         18
-  tblCase          14
-  tblCaseParty     18
-  tblPartyPhone    21
+  tblParty         17
+  tblCase          13
+  tblCaseParty     17
+  tblPartyPhone    20
   tblEvent          6
-  tblCaseEvent     28
+  tblCaseEvent     27
 
 hearings the reminder query returns
   seven days out    13
-  three days out     3
   one day out        2
 ```
 
-The last three lines are the ones to read. They are what a reminder run would
+The last two lines are the ones to read. They are what a reminder run would
 find right now, one line per cadence. A zero means that cadence has nothing to
 fire on, and the reseed exits non-zero rather than letting you test against
 silence — an empty reminder run looks exactly like one with nothing due.
@@ -699,18 +698,16 @@ rows loaded
 
 hearings the reminder query returns
   seven days out    13
-  three days out     3
   one day out        2
 
 reminder ladder now points at ***1234
   seven days out  CR-2026-000112
-  three days out  CR-2026-000113
   one day out     CR-2026-000114
 
 These rows can now reach a real handset. Every other fixture number stays in the unreachable 555-01XX range.
 ```
 
-Your number is now on the first defendant of three cases, one falling at each
+Your number is now on the first defendant of two cases, one falling at each
 cadence, so every cadence has one obvious row to test against.
 
 Any US format works — `+14045551234`, `(404) 555-1234`, `404.555.1234`. It is
@@ -734,7 +731,7 @@ Three things worth knowing:
 - **Only your last four digits are ever printed.** The same summary goes to
   CloudWatch when this runs in AWS, and a phone number ties a person to a
   court case.
-- **Only those three rows change.** Every other fixture number keeps its
+- **Only those two rows change.** Every other fixture number keeps its
   unreachable 555-01XX value, so the deliberately dirty data
   ([ADR 002](docs/adr/002-docker-postgres-simulates-court-case-db.md)) still
   does its job.
@@ -750,7 +747,6 @@ After a plain reseed, with no phone of your own:
 | Cadence | Rows the reminder query returns | With a dialable number | Distinct numbers after normalizing |
 |---|---|---|---|
 | seven days out | 13 | 9 | 8 |
-| three days out | 3 | 3 | 3 |
 | one day out | 2 | 2 | 2 |
 
 Seven days out is where the dirty data lives, and the three columns are three
@@ -761,14 +757,14 @@ formats — `'(404) 555-0108'` and `'404-555-0108'` — which `SELECT DISTINCT`
 cannot collapse. Anything that texts per row, rather than per normalized
 number, texts that person twice.
 
-Three and one day out are clean on purpose, so a threshold can be tested
-without fighting the dirty data first.
+One day out is clean on purpose, so a threshold can be tested without
+fighting the dirty data first.
 
 ### The AWS dev database does this for itself
 
 Nobody has to remember to reseed the shared dev environment: an EventBridge
 rule reloads it every Monday at 07:00 UTC, which leaves a week for one hearing
-to go through all three reminders. See
+to go through both reminders. See
 [The dev database re-seeds itself weekly](#the-dev-database-re-seeds-itself-weekly).
 
 ### When it does not work
@@ -778,7 +774,7 @@ to go through all three reminders. See
 | `Could not uniquely resolve CourtBotDatabaseLoader` | The stack is not deployed. Run `./script/setup`. |
 | `No hearings one day out` and a non-zero exit | The seed loaded, but a cadence came back empty. The fixtures anchor a case at every lead time, so check what `lambda/court_db/seed/` actually loaded. |
 | `Not a valid US phone number` | Ten digits, or eleven starting with 1. Area code and exchange may not start with 0 or 1, which also rules out non-US numbers. |
-| Counts other than 12 / 3 / 2 | Somebody has edited the fixtures, or the database was seeded from a different branch. Reseed from yours. |
+| Counts other than 13 / 2 | Somebody has edited the fixtures, or the database was seeded from a different branch. Reseed from yours. |
 | A reminder never arrives on your phone | The reseed only puts you in the database; nothing sends on its own yet. Drive the send yourself — see [Sending a test text locally](#sending-a-test-text-locally). |
 
 ## AWS deployment
@@ -825,27 +821,24 @@ Deploying is not frequent enough to keep date-relative fixtures useful, so the
 every Monday at 07:00 UTC, before that day's reminder run reads the database.
 It sends the same empty event `./script/db/reset` sends, and the CloudWatch log
 for that run prints the row counts and how many hearings sit at each of the
-seven, three and one day thresholds.
+seven-day and one-day thresholds.
 
-Weekly, because a week is how long one hearing takes to collect all three
+Weekly, because a week is how long one hearing takes to collect both
 reminders. The daily reminder run finds the clean case at each lead time on
 these days:
 
-| Day | Seven days out | Three days out | One day out |
-|---|---|---|---|
-| Monday | `CR-2026-000112` | `CR-2026-000113` | `CR-2026-000114` |
-| Wednesday | | | `CR-2026-000113` |
-| Friday | | `CR-2026-000112` | |
-| Sunday | | | `CR-2026-000112` |
+| Day | Seven days out | One day out |
+|---|---|---|
+| Monday | `CR-2026-000112` | `CR-2026-000114` |
+| Sunday | | `CR-2026-000112` |
 
-`CR-2026-000112` is the one to follow: seven, three and one day out, for a
-hearing the next Monday, the morning the reseed replaces it. The dirty rows
-seeded seven days out drift the same way, so mid-week counts move with them:
-the three-day threshold finds them on Friday and the one-day threshold on
-Sunday. One fixture case has a hearing every day for two weeks, so no
+`CR-2026-000112` is the one to follow: seven days out and then one day out, for
+a hearing the next Monday, the morning the reseed replaces it. The dirty rows
+seeded seven days out drift the same way, so the one-day threshold finds them
+on Sunday too. One fixture case has a hearing every day for two weeks, so no
 threshold ever comes back empty.
 
-To follow the week on your own phone, put it on those three cases on a Monday,
+To follow the week on your own phone, put it on those two cases on a Monday,
 after the reseed. The loader's function name starts with
 `CourtReminderStack-CourtBotDatabaseLoader`:
 
