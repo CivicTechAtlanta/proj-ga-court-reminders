@@ -3,6 +3,9 @@
 --
 -- Deltas from prod: WITH(NOLOCK) dropped, DATEADD(d,N,CONVERT(DATE,GETDATE()))
 -- rewritten as CURRENT_DATE + N, and an ORDER BY added for stable output.
+-- One addition to prod's query: the tblParty join and p.FirstName, which the
+-- reminder copy greets people with. The join adds no rows. tblParty and its
+-- column names come from our fixture schema and are not yet checked against prod.
 -- Identifiers and dbo.fnGetLookupDescription run as in prod.
 --
 -- The PhoneType filter below is prod's verbatim, and it is NOT case-sensitive:
@@ -18,10 +21,13 @@ SELECT DISTINCT
     ce.CaseStartDateTime AS EventDateTime,
     dbo.fnGetLookupDescription(e.CourtRoomCode, 'CourtRoom') AS CourtRoom,
     pp.PhoneType,
-    pp.PhoneNumber
+    pp.PhoneNumber,
+    p.FirstName
 FROM tblCase c
 INNER JOIN tblCaseParty cp
     ON c.CaseID = cp.CaseID AND c.FirstDefendantID = cp.PartyID
+INNER JOIN tblParty p
+    ON cp.PartyID = p.PartyID
 INNER JOIN tblPartyPhone pp
     ON cp.PartyID = pp.PartyID
 INNER JOIN tblCaseEvent ce

@@ -116,19 +116,21 @@ class SenderLogic:
                 skipped["unusable_phone"] = skipped.get("unusable_phone", 0) + 1
                 continue
             identifier = reminder_id(self.label, hearing, to)
-            if identifier in seen:
-                # One text per number per court date (see reminder_id). The
-                # query returns a row per phone row per hearing, so this
-                # collapses the same number stored in two formats, which
-                # survives its DISTINCT (see ADR 002), and a number with a
-                # second hearing that day, which the copy cannot tell apart
-                # from the first. Collapsing here rather than leaving it to
-                # the sender's log keeps the queue honest, and matters
-                # because that log degrades to remembering nothing when no
-                # table is configured -- which would text this person twice.
+            if identifier in seen or (to, text) in seen:
+                # One text per person per number per court date (see
+                # reminder_id), and never the same words twice to one
+                # number. The query returns a row per phone row per hearing,
+                # so this collapses the same number stored in two formats,
+                # which survives its DISTINCT (see ADR 002), and a person's
+                # second hearing that day. The query orders by time, so the
+                # earlier hearing is the one kept. Collapsing here rather
+                # than leaving it to the sender's log keeps the queue
+                # honest, and matters because that log degrades to
+                # remembering nothing when no table is configured -- which
+                # would text this person twice.
                 skipped["duplicate"] = skipped.get("duplicate", 0) + 1
                 continue
-            seen.add(identifier)
+            seen.update({identifier, (to, text)})
             messages.append(
                 ReminderMessage(to=to, message=text, reminder_id=identifier)
             )
