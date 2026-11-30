@@ -20,6 +20,7 @@ class Hearing:
     court_room: str | None
     phone_type: str
     phone_number: str
+    first_name: str | None
 
     @classmethod
     def from_row(cls, row):
@@ -27,7 +28,7 @@ class Hearing:
 
         Every repository must SELECT columns in this order: CaseID,
         CasePartyID, CaseNumber, EventTypeDescription, EventDateTime,
-        CourtRoom, PhoneType, PhoneNumber.
+        CourtRoom, PhoneType, PhoneNumber, FirstName.
         """
         return cls(
             case_id=row[0],
@@ -38,4 +39,5 @@ class Hearing:
             court_room=row[5],
             phone_type=row[6],
             phone_number=row[7],
+            first_name=row[8],
         )

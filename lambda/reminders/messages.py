@@ -14,10 +14,17 @@ suppresses a reminder that should have gone out.
 """
 
 import hashlib
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from truedialog import normalize_us_phone
+
+
+# What a clerk types when there is no first name to give.
+_NO_NAME = {"FNU", "LNU", "NFN", "UNK", "UNKNOWN"}
+# "Ã©" and the like: UTF-8 that something upstream read as Latin-1.
+_MOJIBAKE = re.compile("Ã[\u0080-\u00bf]|\ufffd")
 
 
 @dataclass(frozen=True)
@@ -61,8 +68,43 @@ def court_date(hearing) -> str:
     return f"{day:%A, %B} {day.day}"
 
 
+def court_time(hearing) -> str:
+    """The hearing's start as the copy writes it, court-local: "9:30 AM"."""
+    when = _court_datetime(hearing.event_datetime)
+    # The hour by hand, for the same reason as the day above.
+    return f"{when.hour % 12 or 12}:{when:%M %p}"
+
+
+def first_name(hearing) -> str | None:
+    """The name to greet someone by, or None to greet them without one.
+
+    The court database holds names as people typed them (see ADR 002):
+    in all capitals, padded with spaces, with a middle name or initial in
+    the same field, "FNU" where nobody knew it, or garbled by an encoding
+    mistake. A text that opens "Fnu," or "JosÃ©," is worse than one that
+    opens without a name, so only the first word is used, and only when it
+    reads as a name.
+
+    Accents are kept as typed. One outside the SMS basic character set
+    (the "í" in "María") makes that text cost more segments.
+    """
+    words = (hearing.first_name or "").split()
+    if not words:
+        return None
+    name = words[0].replace("\u2019", "'")
+    if (
+        len(name) < 2
+        or name.upper() in _NO_NAME
+        or _MOJIBAKE.search(name)
+        or not name.replace("'", "").replace("-", "").isalpha()
+    ):
+        return None
+    # Only re-case a name typed all one way; "DeShawn" is left as it is.
+    return name.title() if name.isupper() or name.islower() else name
+
+
 def reminder_id(label: str, hearing, to: str) -> str:
-    """A stable id for "this reminder, for this court date, to this number".
+    """A stable id for "this reminder, for this court date, to this person".
 
     Stable across runs, so re-running a day is a no-op at the sender.
     Distinct per threshold, because one person gets both a seven-day and a
@@ -70,27 +112,33 @@ def reminder_id(label: str, hearing, to: str) -> str:
     with two cell numbers on file is reached on both, while the same number
     stored in two formats (which DISTINCT cannot collapse) is texted once.
 
-    Distinct per court date, but not per hearing. The copy names only the
-    date, so a number with two hearings on one day -- two cases, or two
-    people sharing a phone -- would be sent the same text twice; one id per
-    day makes that one text. Someone in court on consecutive days still
-    hears about each.
+    Distinct per court date and per name greeted, but not per hearing. One
+    person with two cases on one day gets one text, carrying the earlier
+    time. Two people sharing a phone each have an id, so the second is not
+    dropped for the first (the pipeline still collapses them when their
+    texts would be word for word the same). Someone in court on consecutive
+    days still hears about each.
 
-    The number is hashed rather than included. The sender prints this id
-    when it suppresses a duplicate, CloudWatch keeps logs for years, and a
-    phone number ties a person to a court case.
+    The number and name are hashed rather than included. The sender prints
+    this id when it suppresses a duplicate, CloudWatch keeps logs for
+    years, and a phone number ties a person to a court case.
     """
     day = _court_day(hearing.event_datetime)
-    return f"{label}:{day:%Y%m%d}:{_number_tag(to)}"
+    who = f"{to}|{(first_name(hearing) or '').casefold()}"
+    return f"{label}:{day:%Y%m%d}:{_tag(who)}"
 
 
 def _court_day(event_datetime) -> date:
     """The calendar day a hearing falls on, court-local like the query."""
+    return _court_datetime(event_datetime).date()
+
+
+def _court_datetime(event_datetime) -> datetime:
     if isinstance(event_datetime, datetime):
-        return event_datetime.date()
+        return event_datetime
     # A driver that hands back a string still has to produce a stable id.
-    return datetime.fromisoformat(str(event_datetime)).date()
+    return datetime.fromisoformat(str(event_datetime))
 
 
-def _number_tag(to: str) -> str:
-    return hashlib.sha256(to.encode()).hexdigest()[:8]
+def _tag(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()[:8]

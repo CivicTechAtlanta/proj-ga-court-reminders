@@ -488,7 +488,14 @@ phone normalization, the ids, batching and queueing -- is in
 **Nothing is texted yet.** The stack deploys with `REMINDERS_DRY_RUN` set, so
 a run generates the reminders, reports them, and queues nothing. Clearing that
 constant in `cdk_stack.py` is the switch that starts texting people, to be
-made once the copy is approved.
+made once the copy is approved. The copy still says `[Website]`: set `WEBSITE`
+in `thresholds.py` first, or the tests fail with the switch cleared.
+
+The seven-day text greets people by first name, cleaned up from what the court
+database holds; where that is not a usable name, such as `FNU`, the text starts
+at "Your court date is". Both texts run longer than one SMS segment (two for
+seven days, three for one day). Keep apostrophes straight (`'`): a curly one
+changes the encoding and more than doubles the segments.
 
 Run one threshold by hand, or force a dry run whatever the stack says:
 
@@ -498,10 +505,11 @@ Run one threshold by hand, or force a dry run whatever the stack says:
 
 Running twice in a day is safe. Every message carries a stable `reminder_id`,
 so the second run queues ids the sender has already texted and the sender
-drops them. The id is one per phone number per court date, so it also
-collapses the same number stored in two formats, which the reminder query's
-`DISTINCT` cannot, and a number with two hearings on one day: the copy names
-only the date, so they get one text.
+drops them. The id is one per person per phone number per court date, so it
+also collapses the same number stored in two formats, which the reminder
+query's `DISTINCT` cannot, and one person's two hearings on one day, which get
+one text with the earlier time. Two people sharing a phone each get their own
+text unless the two would be identical.
 
 The schedule is `cron(0 13 * * ? *)`. EventBridge cron is always UTC, so that
 is 8am in Georgia in winter and 9am in summer.

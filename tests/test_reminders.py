@@ -1,6 +1,7 @@
 """The producer end: query, generate, send, and the ids that make it safe."""
 
 import json
+import math
 from datetime import datetime
 
 import pytest
@@ -14,7 +15,9 @@ from reminders import (
     SenderLogic,
     SevenDayReminder,
     court_date,
+    court_time,
     every_sender,
+    first_name,
     outbox,
     reminder_id,
     sender_for,
@@ -31,6 +34,7 @@ def hearing(**overrides) -> Hearing:
         "court_room": "Courtroom 1A",
         "phone_type": "CELL",
         "phone_number": "(404) 555-0101",
+        "first_name": "Alice",
     }
     return Hearing(**{**fields, **overrides})
 
@@ -168,11 +172,15 @@ GSM_7 = set(
 )
 
 
-def copy_for(threshold, when) -> str:
+# The characters GSM 03.38 does carry but charges double for.
+GSM_7_EXTENDED = set("^{}\\[~]|€")
+
+
+def copy_for(threshold, when, **overrides) -> str:
     """The text one threshold sends about a hearing at `when`."""
     (message,) = sender_for(
         threshold,
-        repository=FakeRepository([hearing(event_datetime=when)]),
+        repository=FakeRepository([hearing(event_datetime=when, **overrides)]),
         outbox=DryRunOutbox(),
     ).generate()
     return message.message
@@ -183,18 +191,75 @@ def copy_for(threshold, when) -> str:
     [
         (
             ReminderThreshold.SEVEN_DAYS,
-            "ATL Court Reminders : Seven days notice. You have a court date "
-            "on Monday, September 28. Reply STOP to discontinue.",
+            "Alice, your court date is Monday, September 28 9:30 AM at Atlanta "
+            "Muni Court. Resolve the ticket before then (check options at "
+            "[Website]) or go to court that day to avoid an arrest warrant, "
+            "driver's license suspension & increased fines. Questions: call the "
+            "court at 404-954-7914.",
         ),
         (
             ReminderThreshold.ONE_DAY,
-            "ATL Court Reminders : Your court date is tomorrow, on Monday, "
-            "September 28. Reply STOP to discontinue.",
+            "Final reminder: You have court tomorrow at 9:30 AM. Resolve the "
+            "ticket before then (check options: [Website]) or go to court "
+            "tomorrow at 150 Garnett St. SW, Atlanta. What's your plan to "
+            "arrive by 9:30 AM? Write it out now. Resolve before or appear in "
+            "court tomorrow to avoid a warrant, driver's license suspension & "
+            "increased fines. Questions: 404-954-7914.",
         ),
     ],
 )
 def test_each_threshold_sends_its_own_copy(threshold, expected):
-    assert copy_for(threshold, datetime(2026, 9, 28, 9, 0)) == expected
+    """The wording from issue #52, with straight apostrophes."""
+    assert copy_for(threshold, datetime(2026, 9, 28, 9, 30)) == expected
+
+
+def test_the_seven_day_text_drops_the_greeting_without_a_usable_name():
+    text = copy_for(
+        ReminderThreshold.SEVEN_DAYS, datetime(2026, 9, 28, 9, 30), first_name="FNU"
+    )
+    assert text.startswith("Your court date is Monday, September 28 9:30 AM ")
+
+
+@pytest.mark.parametrize(
+    ("stored", "greeted"),
+    [
+        ("Alice", "Alice"),
+        ("JAMES", "James"),
+        ("priya", "Priya"),
+        (" Aisha", "Aisha"),
+        ("ROBERT LEE", "Robert"),
+        ("VICTOR M", "Victor"),
+        ("DeShawn", "DeShawn"),
+        ("MARY-JANE", "Mary-Jane"),
+        ("D\u2019ANDRE", "D'Andre"),
+        ("JOÃO", "João"),
+    ],
+)
+def test_a_name_is_tidied_before_it_greets_anyone(stored, greeted):
+    assert first_name(hearing(first_name=stored)) == greeted
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [None, "", "   ", "FNU", "fnu", "UNKNOWN", "JosÃ©", "J", "J.", "DOE, JANE", "N/A"],
+)
+def test_a_name_that_does_not_read_as_one_is_left_out(stored):
+    """Each of these appears in the fixtures or is a likely clerk entry."""
+    assert first_name(hearing(first_name=stored)) is None
+
+
+@pytest.mark.parametrize(
+    ("when", "written"),
+    [
+        (datetime(2026, 10, 5, 0, 0), "12:00 AM"),
+        (datetime(2026, 10, 5, 9, 5), "9:05 AM"),
+        (datetime(2026, 10, 5, 12, 0), "12:00 PM"),
+        (datetime(2026, 10, 5, 14, 30), "2:30 PM"),
+        ("2026-10-05 14:30:00", "2:30 PM"),
+    ],
+)
+def test_a_court_time_is_written_on_the_twelve_hour_clock(when, written):
+    assert court_time(hearing(event_datetime=when)) == written
 
 
 @pytest.mark.parametrize("when", [datetime(2026, 10, 5, 14, 30), "2026-10-05 14:30:00"])
@@ -204,13 +269,25 @@ def test_a_court_date_is_written_the_way_a_person_says_it(when):
     assert court_date(hearing(event_datetime=when)) == "Monday, October 5"
 
 
-@pytest.mark.parametrize("threshold", list(ReminderThreshold))
-def test_every_threshold_fits_in_one_sms_segment(threshold):
-    """TrueDialog bills and splits by segment. Wednesday, September 30 is
-    the longest date the copy can carry."""
-    text = copy_for(threshold, datetime(2026, 9, 30, 9, 0))
-    assert len(text) <= 160
-    assert set(text) <= GSM_7, set(text) - GSM_7
+def sms_segments(text: str) -> int:
+    """How many segments a GSM-7 text is billed as."""
+    units = len(text) + sum(character in GSM_7_EXTENDED for character in text)
+    return 1 if units <= 160 else math.ceil(units / 153)
+
+
+@pytest.mark.parametrize(
+    ("threshold", "segments"),
+    [(ReminderThreshold.SEVEN_DAYS, 2), (ReminderThreshold.ONE_DAY, 3)],
+)
+def test_each_threshold_stays_within_its_sms_segments(threshold, segments):
+    """TrueDialog bills and splits by segment. Wednesday, September 30 at
+    12:30 PM is the longest date and time the copy can carry."""
+    text = copy_for(
+        threshold, datetime(2026, 9, 30, 12, 30), first_name="Christopherson"
+    )
+    extra = set(text) - GSM_7 - GSM_7_EXTENDED
+    assert not extra, extra
+    assert sms_segments(text) <= segments
 
 
 # ------------------------------------------------------------ reminder ids
@@ -250,8 +327,7 @@ def test_one_number_stored_two_ways_is_texted_once():
 
 
 def test_a_number_with_two_hearings_on_one_day_gets_one_text():
-    """Two cases in court the same day, one phone. The copy names only the
-    date, so a second text would repeat the first word for word."""
+    """One person with two cases in court the same day gets one text."""
     morning = hearing(event_datetime=datetime(2026, 9, 28, 9, 0))
     afternoon = hearing(
         case_id=5,
@@ -260,6 +336,42 @@ def test_a_number_with_two_hearings_on_one_day_gets_one_text():
         event_datetime=datetime(2026, 9, 28, 14, 0),
     )
     messages, skipped = sender([morning, afternoon])._plan()
+
+    assert len(messages) == 1
+    assert skipped == {"duplicate": 1}
+
+
+def test_the_one_text_for_a_day_carries_the_earlier_time():
+    """The query orders by time, and arriving for the first one is what
+    matters."""
+    messages = sender(
+        [
+            hearing(event_datetime=datetime(2026, 9, 28, 9, 0)),
+            hearing(case_id=5, event_datetime=datetime(2026, 9, 28, 14, 0)),
+        ]
+    ).generate()
+
+    assert ["9:00 AM" in m.message for m in messages] == [True]
+
+
+def test_two_people_sharing_a_phone_are_each_told_about_their_hearing():
+    """The seven-day text greets by name, so one text for the phone would
+    leave the second person out."""
+    messages = sender(
+        [hearing(), hearing(case_id=5, case_party_id=6, first_name="Ben")]
+    ).generate()
+
+    assert [m.message.split(",")[0] for m in messages] == ["Alice", "Ben"]
+    assert len({m.reminder_id for m in messages}) == 2
+
+
+def test_one_phone_is_never_sent_the_same_words_twice():
+    """The day-before text names nobody, so two people due at the same time
+    would get identical texts."""
+    people = [hearing(), hearing(case_id=5, case_party_id=6, first_name="Ben")]
+    messages, skipped = sender_for(
+        "ONE_DAY", repository=FakeRepository(people), outbox=DryRunOutbox()
+    )._plan()
 
     assert len(messages) == 1
     assert skipped == {"duplicate": 1}
@@ -281,6 +393,7 @@ def test_an_id_carries_no_phone_number():
     generated = reminder_id("ONE_DAY", hearing(), "+14045550101")
     assert "4045550101" not in generated
     assert "5550101" not in generated
+    assert "alice" not in generated.casefold()
 
 
 # ------------------------------------------------------------------- send

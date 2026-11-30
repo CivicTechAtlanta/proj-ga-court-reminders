@@ -44,8 +44,9 @@ def test_upcoming_hearings_matches_the_canonical_query(repository):
         canonical = cursor.fetchall()
 
     assert [
-        (h.case_id, h.case_party_id, h.case_number, h.event_datetime) for h in hearings
-    ] == [(row[0], row[1], row[2], row[4]) for row in canonical]
+        (h.case_id, h.case_party_id, h.case_number, h.event_datetime, h.first_name)
+        for h in hearings
+    ] == [(row[0], row[1], row[2], row[4], row[8]) for row in canonical]
 
 
 def test_every_reminder_lead_time_has_a_clean_case_to_fire_on(repository):

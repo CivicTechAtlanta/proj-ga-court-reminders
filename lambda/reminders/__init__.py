@@ -12,7 +12,14 @@ logic.py.
 """
 
 from .logic import SenderLogic, placeholder_message
-from .messages import ReminderMessage, court_date, recipient, reminder_id
+from .messages import (
+    ReminderMessage,
+    court_date,
+    court_time,
+    first_name,
+    recipient,
+    reminder_id,
+)
 from .outbox import DryRunOutbox, Outbox, outbox
 from .thresholds import (
     OneDayReminder,
@@ -31,7 +38,9 @@ __all__ = [
     "SenderLogic",
     "SevenDayReminder",
     "court_date",
+    "court_time",
     "every_sender",
+    "first_name",
     "outbox",
     "placeholder_message",
     "recipient",
