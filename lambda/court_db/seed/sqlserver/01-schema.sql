@@ -7,6 +7,7 @@
 -- CREATE FUNCTION must be the only statement in its batch.
 
 DROP TABLE IF EXISTS dbo.tblCaseEvent;
+DROP TABLE IF EXISTS dbo.tblCaseCompliance;
 DROP TABLE IF EXISTS dbo.tblPartyPhone;
 DROP TABLE IF EXISTS dbo.tblCaseParty;
 DROP TABLE IF EXISTS dbo.tblCase;
@@ -50,7 +51,19 @@ CREATE TABLE dbo.tblCase (
     CaseNumber       nvarchar(50) NOT NULL UNIQUE,
     FirstDefendantID int NOT NULL REFERENCES dbo.tblParty (PartyID),
     CaseType         nvarchar(50) NOT NULL DEFAULT 'CRIMINAL',
+    CaseStatus       nvarchar(50) NOT NULL DEFAULT 'OPEN',
     FiledDate        date NULL
+);
+
+-- A case may have more than one failure to appear (FTA).
+CREATE TABLE dbo.tblCaseCompliance (
+    CaseComplianceID int IDENTITY(1,1) PRIMARY KEY,
+    CaseID           int NOT NULL REFERENCES dbo.tblCase (CaseID),
+    ComplianceType   nvarchar(50) NOT NULL,
+    CreateDate       date NOT NULL,
+    RequiredBy       date NOT NULL,
+    Complete         bit NOT NULL DEFAULT 0,
+    CompleteDate     date NULL
 );
 
 CREATE TABLE dbo.tblCaseParty (

@@ -145,4 +145,30 @@ INSERT INTO dbo.tblPartyPhone (PartyID, PhoneType, PhoneNumber) VALUES
 INSERT INTO dbo.tblCaseEvent (CaseID, EventID, CaseEventTypeID, CaseStartDateTime) VALUES
     (12, 1, 1, DATEADD(day, 7, @base) + CAST('09:30' AS datetime)),
     (14, 3, 3, DATEADD(day, 1, @base) + CAST('11:30' AS datetime));
+
+-- Separate cases for missed court dates. Reuse existing parties and phones
+-- without adding hearings to the 7/1 reminder query.
+SET IDENTITY_INSERT dbo.tblCase ON;
+INSERT INTO dbo.tblCase (CaseID, CaseNumber, FirstDefendantID, CaseStatus, FiledDate) VALUES
+    (15, 'CR-2026-000115', 1, 'OPEN',   DATEADD(day, -60, @today)),
+    (16, 'CR-2026-000116', 3, 'OPEN',   DATEADD(day, -90, @today)),
+    (17, 'CR-2026-000117', 6, 'OPEN',   DATEADD(day, -45, @today)),
+    (18, 'CR-2026-000118', 7, 'CLOSED', DATEADD(day, -60, @today));
+SET IDENTITY_INSERT dbo.tblCase OFF;
+
+INSERT INTO dbo.tblCaseParty (CaseID, PartyID, ConnectionType) VALUES
+    (15, 1, 'DEFENDANT'),
+    (16, 3, 'DEFENDANT'),
+    (17, 6, 'DEFENDANT'),
+    (18, 7, 'DEFENDANT');
+
+-- Only 15 and 16 have an incomplete FTA on an open case. Case 16 also
+-- has a prior completed FTA, 17 is complete and 18 is closed.
+INSERT INTO dbo.tblCaseCompliance
+    (CaseID, ComplianceType, CreateDate, RequiredBy, Complete, CompleteDate) VALUES
+    (15, 'FTA',   DATEADD(day, -31, @today), DATEADD(day, -1, @today), 0, NULL),
+    (16, 'FTASB', DATEADD(day, -60, @today), DATEADD(day, -27, @today), 1, DATEADD(day, -45, @today)),
+    (16, 'FTASB', DATEADD(day, -1, @today),  DATEADD(day, 32, @today), 0, NULL),
+    (17, 'FTA',   DATEADD(day, -12, @today), DATEADD(day, 18, @today), 1, DATEADD(day, -5, @today)),
+    (18, 'FTA',   DATEADD(day, -31, @today), DATEADD(day, -1, @today), 0, NULL);
 GO

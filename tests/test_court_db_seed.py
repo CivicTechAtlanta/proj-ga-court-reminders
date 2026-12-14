@@ -148,6 +148,8 @@ def test_fixtures_match_the_postgres_seed_row_for_row():
         "'CR-2026-000114'",
         "'+14045550116'",
         "'+14045550118'",
+        "'FTA'",
+        "'FTASB'",
     ]:
         assert literal in postgres and literal in sqlserver
     assert postgres.count("'DEFENDANT'") == sqlserver.count("'DEFENDANT'")

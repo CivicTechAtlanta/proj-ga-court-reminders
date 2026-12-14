@@ -189,6 +189,30 @@ INSERT INTO tblCaseEvent (CaseID, EventID, CaseEventTypeID, CaseStartDateTime) V
     (12, 1, 1, (CURRENT_DATE + 7) + time '09:30'),
     (14, 3, 3, (CURRENT_DATE + 1) + time '11:30');
 
+-- Separate cases for missed court dates
+-- Reuse existing parties and phones without adding hearings to the 7/1 reminder query
+INSERT INTO tblCase (CaseID, CaseNumber, FirstDefendantID, CaseStatus, FiledDate) VALUES
+    (15, 'CR-2026-000115', 1, 'OPEN',   CURRENT_DATE - 60),
+    (16, 'CR-2026-000116', 3, 'OPEN',   CURRENT_DATE - 90),
+    (17, 'CR-2026-000117', 6, 'OPEN',   CURRENT_DATE - 45),
+    (18, 'CR-2026-000118', 7, 'CLOSED', CURRENT_DATE - 60);
+
+INSERT INTO tblCaseParty (CaseID, PartyID, ConnectionType) VALUES
+    (15, 1, 'DEFENDANT'),
+    (16, 3, 'DEFENDANT'),
+    (17, 6, 'DEFENDANT'),
+    (18, 7, 'DEFENDANT');
+
+-- Only 15 and 16 have an incomplete FTA on an open case. Case 16 also
+-- has a prior completed FTA, 17 is complete and 18 is closed.
+INSERT INTO tblCaseCompliance
+    (CaseID, ComplianceType, CreateDate, RequiredBy, Complete, CompleteDate) VALUES
+    (15, 'FTA',   CURRENT_DATE - 31, CURRENT_DATE - 1, 0, NULL),
+    (16, 'FTASB', CURRENT_DATE - 60, CURRENT_DATE - 27, 1, CURRENT_DATE - 45),
+    (16, 'FTASB', CURRENT_DATE - 1,  CURRENT_DATE + 32, 0, NULL),
+    (17, 'FTA',   CURRENT_DATE - 12, CURRENT_DATE + 18, 1, CURRENT_DATE - 5),
+    (18, 'FTA',   CURRENT_DATE - 31, CURRENT_DATE - 1, 0, NULL);
+
 -- Re-sync identity sequences after the explicit-ID inserts above
 SELECT setval(pg_get_serial_sequence('dbo.tblparty', 'partyid'),
               (SELECT max(PartyID) FROM tblParty));

@@ -1,16 +1,17 @@
 """Seed the fixtures into a real SQL Server and compare with local Postgres.
 
-Runs only when a SQL Server is reachable with these variables set, e.g. a
+SQL Server tests require a reachable server with these variables set, e.g. a
 local container: COURT_MSSQL_HOST (default localhost), COURT_MSSQL_PORT
 (default 1433), COURT_MSSQL_USER (default sa), COURT_MSSQL_PASSWORD
-(required). The Postgres comparison additionally needs `./script/setup`.
+(required). Postgres tests need `./script/setup`.
 """
 
 import os
+from pathlib import Path
 
 import pytest
 
-from court_db import DatabaseConfig, court_case_repository
+from court_db import DatabaseConfig, court_case_repository, postgres, sqlserver
 from court_db.seed import load_fixtures
 from court_db.sqlserver import SqlServerCourtCaseRepository
 
@@ -51,12 +52,45 @@ def test_loader_reports_the_expected_row_counts(sqlserver_config):
         "tblLookup": 4,
         "tblEventType": 5,
         "tblParty": 17,
-        "tblCase": 13,
-        "tblCaseParty": 17,
+        "tblCase": 17,
+        "tblCaseCompliance": 5,
+        "tblCaseParty": 21,
         "tblPartyPhone": 20,
         "tblEvent": 6,
         "tblCaseEvent": 27,
     }
+
+
+def assert_open_compliance_cases(connection):
+    root = Path(__file__).resolve().parents[1]
+    query = root / "db" / "queries" / "open_compliance_cases.sql"
+    with connection.cursor() as cursor:
+        cursor.execute(query.read_text())
+        rows = cursor.fetchall()
+
+    assert [
+        (number, kind, (deadline - created).days, name, phone, prior)
+        for number, kind, created, deadline, name, phone, prior in rows
+    ] == [
+        ("CR-2026-000115", "FTA", 30, "JAMES", "(404) 555-0101", 0),
+        ("CR-2026-000116", "FTASB", 33, " Aisha", "4045550103", 1),
+    ]
+
+
+def test_sqlserver_open_compliance_cases(sqlserver_config):
+    config, _ = sqlserver_config
+    with sqlserver.open_connection(config) as connection:
+        assert_open_compliance_cases(connection)
+
+
+def test_postgres_open_compliance_cases():
+    config = DatabaseConfig.from_env(environ={})
+    try:
+        connection = postgres.open_connection(config)
+    except Exception:
+        pytest.skip("court database not running in Floci; run: ./script/setup")
+    with connection:
+        assert_open_compliance_cases(connection)
 
 
 def test_sqlserver_returns_the_documented_hearings(sqlserver_config):
