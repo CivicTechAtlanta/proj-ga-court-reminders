@@ -5,7 +5,7 @@ offset parameterized. Identifiers stay unquoted per ADR 002 so the
 prod-cased names fold to the fixture schema.
 """
 
-from .models import Hearing
+from .models import Hearing, MissedHearing
 from .repository import CourtCaseRepository
 
 
@@ -51,6 +51,24 @@ ORDER BY EventDateTime, CaseNumber
 """
 )
 
+_WARRANT_WARNINGS = """
+SELECT DISTINCT c.CaseNumber, cc.CreateDate, p.FirstName, pp.PhoneNumber
+FROM dbo.tblCaseCompliance cc
+INNER JOIN dbo.tblCase c ON c.CaseID = cc.CaseID
+INNER JOIN dbo.tblParty p ON p.PartyID = c.FirstDefendantID
+INNER JOIN dbo.tblPartyPhone pp ON pp.PartyID = p.PartyID
+WHERE c.CaseStatus = 'OPEN'
+    AND cc.Complete = 0
+    AND cc.ComplianceType IN ('FTA', 'FTASB')
+    AND cc.RequiredBy = CURRENT_DATE - 1
+    AND pp.PhoneType IN ('CELL', 'MOBILE')
+    AND NOT EXISTS (
+        SELECT 1 FROM dbo.tblCaseEvent ce
+        WHERE ce.CaseID = c.CaseID AND ce.CaseStartDateTime >= CURRENT_DATE
+    )
+ORDER BY c.CaseNumber, cc.CreateDate, pp.PhoneNumber
+"""
+
 
 def open_connection(config):
     """Open a DB-API connection to the Postgres described by config."""
@@ -85,6 +103,11 @@ class PostgresCourtCaseRepository(CourtCaseRepository):
 
     def upcoming_hearings(self, days_ahead: int = 7) -> list[Hearing]:
         return self._fetch_hearings(_UPCOMING_HEARINGS, {"days": days_ahead})
+
+    def warrant_warnings(self) -> list[MissedHearing]:
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(_WARRANT_WARNINGS, {})
+            return [MissedHearing(*row) for row in cursor.fetchall()]
 
     def hearings_for_case(self, case_number: str) -> list[Hearing]:
         return self._fetch_hearings(_HEARINGS_FOR_CASE, {"case_number": case_number})

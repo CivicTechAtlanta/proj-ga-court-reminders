@@ -93,6 +93,12 @@ def test_postgres_open_compliance_cases():
         assert_open_compliance_cases(connection)
 
 
+def test_sqlserver_warns_only_for_yesterdays_unresolved_case(sqlserver_config):
+    config, _ = sqlserver_config
+    warnings = court_case_repository(config).warrant_warnings()
+    assert [row.case_number for row in warnings] == ["CR-2026-000115"]
+
+
 def test_sqlserver_returns_the_documented_hearings(sqlserver_config):
     config, _ = sqlserver_config
     hearings = SqlServerCourtCaseRepository(config).upcoming_hearings()

@@ -35,6 +35,13 @@ def test_factory_defaults_to_the_local_postgres_db(repository):
     assert repository.ping() is True
 
 
+def test_only_yesterdays_unresolved_case_gets_a_warning(repository):
+    (missed,) = repository.warrant_warnings()
+    assert missed.case_number == "CR-2026-000115"
+    assert missed.first_name == "JAMES"
+    assert missed.phone_number == "(404) 555-0101"
+
+
 def test_upcoming_hearings_matches_the_canonical_query(repository):
     hearings = repository.upcoming_hearings(days_ahead=7)
 

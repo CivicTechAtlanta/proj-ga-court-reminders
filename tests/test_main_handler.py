@@ -47,8 +47,8 @@ def test_the_scheduled_run_covers_every_threshold(monkeypatch):
     response = main.handler({"source": "aws.events"}, None)
 
     assert [sender.threshold for sender in built] == list(ReminderThreshold)
-    assert body(response)["thresholds"] == ["SEVEN_DAYS", "ONE_DAY"]
-    assert body(response)["queued"] == 2
+    assert body(response)["thresholds"] == ["SEVEN_DAYS", "ONE_DAY", "WARRANT"]
+    assert body(response)["queued"] == 3
     assert response["statusCode"] == 200
 
 
@@ -68,7 +68,9 @@ def test_one_threshold_can_be_run_by_hand(monkeypatch, event):
 def test_an_event_can_force_a_dry_run(monkeypatch):
     built = record_senders(monkeypatch)
 
-    main.handler({"thresholds": ["ONE_DAY"], "dry_run": True}, None)
+    main.handler({"threshold": "WARRANT", "dry_run": True}, None)
+
+    assert [sender.threshold for sender in built] == [ReminderThreshold.WARRANT]
 
     assert isinstance(built[0].outbox, DryRunOutbox)
 
@@ -83,7 +85,7 @@ def test_without_the_flag_the_stack_decides_whether_to_queue(monkeypatch):
     assert built[0].outbox is None
 
 
-def test_one_broken_threshold_does_not_stop_the_others(monkeypatch):
+def test_one_broken_threshold_does_not_stop_the_others(monkeypatch, capsys):
     """Somebody's hearing is tomorrow: a failure in the seven-day copy must
     not take the one-day reminders down with it."""
     built = record_senders(monkeypatch, failing={"SEVEN_DAYS"})
@@ -92,6 +94,8 @@ def test_one_broken_threshold_does_not_stop_the_others(monkeypatch):
         main.handler({}, None)
 
     assert [sender.threshold for sender in built] == list(ReminderThreshold)
+    # The response body can include personalized warnings in a dry run.
+    assert '"results"' not in capsys.readouterr().out
 
 
 def test_an_unknown_threshold_is_refused(monkeypatch):

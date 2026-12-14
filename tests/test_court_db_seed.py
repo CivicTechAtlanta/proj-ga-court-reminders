@@ -242,8 +242,10 @@ def test_the_ladder_cases_are_the_ones_the_fixtures_seed():
     """Both engines must carry every case use_test_phone rewrites, or a
     developer's number lands in one environment and not the other."""
     assert LADDER_CASES == {7: "CR-2026-000112", 1: "CR-2026-000114"}
-    # One case for each threshold the daily run texts on.
-    assert set(LADDER_CASES) == {threshold.days for threshold in ReminderThreshold}
+    # Only the upcoming hearing thresholds use the ladder.
+    assert set(LADDER_CASES) == {
+        threshold.days for threshold in ReminderThreshold if threshold.days > 0
+    }
     for sql_dir in (POSTGRES_SQL_DIR, Path(SQL_DIR)):
         fixtures = (sql_dir / "03-fixtures.sql").read_text()
         for case_number in LADDER_CASES.values():

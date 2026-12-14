@@ -1,11 +1,10 @@
 """The reminder thresholds, and the copy each one sends.
 
 **This is the file to edit.** One class per threshold, one `message()`
-each, and nothing else to learn: the query window, phone handling, ids,
-batching and queueing are all done for you in logic.py.
+each. Warrant warnings query missed hearings by compliance deadline.
+Phone handling, ids, batching and queueing are shared in logic.py.
 
-To change a threshold's copy, edit its `message()`. What you are handed is
-a `Hearing` (see court_db/models.py):
+For an upcoming hearing, `message()` receives a `Hearing` (see court_db/models.py):
 
     hearing.case_number      "CR-2026-000101" (may have a trailing space)
     hearing.event_type       "Arraignment"
@@ -32,7 +31,7 @@ Three things to know before your copy ships:
     be made once the copy is approved.
   * Keep a message inside one SMS segment (160 GSM-7 characters) unless a
     longer text is intended; TrueDialog bills and splits by segment.
-    tests/test_reminders.py holds every threshold to that.
+    The warrant warning uses the longer copy from issue #51.
 """
 
 from enum import Enum
@@ -42,14 +41,11 @@ from .messages import court_date
 
 
 class ReminderThreshold(Enum):
-    """How far ahead of a hearing a reminder goes out.
-
-    Declared in the order the daily run works through them, counting down,
-    matching the standard flow's 7/1 cadence.
-    """
+    """Days until the hearing, or until the compliance deadline for WARRANT."""
 
     SEVEN_DAYS = 7
     ONE_DAY = 1
+    WARRANT = -1
 
     @property
     def days(self) -> int:
@@ -101,9 +97,30 @@ class OneDayReminder(SenderLogic):
         )
 
 
+class WarrantWarning(SenderLogic):
+    """One day after the grace period ends, if the case is still unresolved."""
+
+    threshold = ReminderThreshold.WARRANT
+
+    def query(self):
+        return self.repository.warrant_warnings()
+
+    def message(self, hearing):
+        name = hearing.first_name.strip()
+        greeting = "You" if name.upper() in ("", "FNU") else f"{name}, you"
+        missed = hearing.event_datetime
+        return (
+            f"{greeting} missed court on {missed:%B} {missed.day}. "
+            "Go to Atlanta Muni Court at 150 Garnett St. SW immediately "
+            "to avoid a warrant and driver's license suspension. "
+            "Questions: 404-954-7914."
+        )
+
+
 _SENDERS = {
     ReminderThreshold.SEVEN_DAYS: SevenDayReminder,
     ReminderThreshold.ONE_DAY: OneDayReminder,
+    ReminderThreshold.WARRANT: WarrantWarning,
 }
 
 

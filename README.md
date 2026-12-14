@@ -471,19 +471,20 @@ can quietly become the destination.
 
 ### The daily reminder run
 
-`CourtBotMain` is the producer: once a day it asks the court database who has
-a hearing seven days or one day out, turns each into a text, and puts it on
-the outbox queue. `CourtBotDailyReminders`, an EventBridge rule, is the only
-thing that invokes it.
+Each day `CourtBotDailyReminders` invokes `CourtBotMain` to queue reminders
+for hearings seven days and one day away. The `WARRANT` warning goes to
+first defendants on open cases with an incomplete FTA or FTASB due yesterday
+and no hearing scheduled today or later on that case. The mock data uses
+`CreateDate` as the missed court date and `RequiredBy` as the last day of
+the grace period.
 
 ```
 EventBridge -> CourtBotMain -> CourtBotOutbox -> CourtBotMessageSender
 ```
 
 The message copy lives in `lambda/reminders/thresholds.py`, one class per
-threshold with one `message()` each. Everything around it -- the query window,
-phone normalization, the ids, batching and queueing -- is in
-`lambda/reminders/logic.py` and is the same for both.
+threshold. All three share phone normalization, ids, batching and queueing
+in `lambda/reminders/logic.py`. The warrant warning spans multiple SMS segments.
 
 **Nothing is texted yet.** The stack deploys with `REMINDERS_DRY_RUN` set, so
 a run generates the reminders, reports them, and queues nothing. Clearing that
@@ -510,11 +511,18 @@ is 8am in Georgia in winter and 9am in summer.
 
 The scheduled run and an empty event are the same thing. `./script/run CourtBotMain`
 sends `{}` when given no event file, and that is what EventBridge delivers: no
-threshold named, so both run. Nothing else needs setting up, and there is
+threshold named, so all three run. Nothing else needs setting up, and there is
 no way to make the rule itself fire early.
 
 ```bash
 ./script/run CourtBotMain
+```
+
+To preview just the warning for case 000115 after reseeding, use a dry run.
+
+```bash
+echo '{"threshold":"WARRANT","dry_run":true}' > /tmp/warrant.json
+./script/run CourtBotMain /tmp/warrant.json
 ```
 
 Read `would_send` in the response. It holds one entry per reminder with its

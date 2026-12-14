@@ -5,7 +5,7 @@ leak past the court_db package boundary.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 
 @dataclass(frozen=True)
@@ -39,3 +39,13 @@ class Hearing:
             phone_type=row[6],
             phone_number=row[7],
         )
+
+
+@dataclass(frozen=True)
+class MissedHearing:
+    """The mock court records a missed appearance on the compliance CreateDate."""
+
+    case_number: str
+    event_datetime: date
+    first_name: str
+    phone_number: str

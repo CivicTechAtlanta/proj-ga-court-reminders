@@ -1,10 +1,8 @@
 """Queue the court reminders that are due today.
 
 The producer end of the reminder pipeline, and the only thing on a
-schedule: CourtBotDailyReminders invokes it once a day, it asks the court
-database who has a hearing seven days or one day out, turns each of
-those into a text, and puts them on the outbox queue for
-CourtBotMessageSender to deliver.
+schedule. Each day it queues reminders for upcoming hearings and warnings
+for missed hearings whose grace period ended yesterday.
 
     EventBridge -> CourtBotMain -> CourtBotOutbox -> CourtBotMessageSender
 
@@ -59,7 +57,7 @@ def handler(event, context):
         # Raising is what makes a broken run visible in Lambda's metrics
         # rather than passing as a quiet success. The retry is safe for the
         # thresholds that already succeeded; their ids are already sent.
-        print(json.dumps(body, default=str))
+        # Successful dry runs include names and numbers in would_send.
         raise RuntimeError("reminder thresholds failed: " + ", ".join(failures))
     return {
         "statusCode": 200,

@@ -137,7 +137,7 @@ def test_direct_invoke_returns_the_summary(seeded):
 
 def test_the_reported_lead_times_are_the_ones_the_reminders_use():
     assert database_loader.REMINDER_LEAD_TIMES == tuple(
-        threshold.days for threshold in ReminderThreshold
+        threshold.days for threshold in ReminderThreshold if threshold.days > 0
     )
 
 
