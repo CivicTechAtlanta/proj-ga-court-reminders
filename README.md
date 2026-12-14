@@ -521,8 +521,7 @@ no way to make the rule itself fire early.
 To preview just the warning for case 000115 after reseeding, use a dry run.
 
 ```bash
-echo '{"threshold":"WARRANT","dry_run":true}' > /tmp/warrant.json
-./script/run CourtBotMain /tmp/warrant.json
+./script/run CourtBotMain script_helpers/events/warrant-run.json
 ```
 
 Read `would_send` in the response. It holds one entry per reminder with its
@@ -722,8 +721,8 @@ reminder ladder now points at ***1234
 These rows can now reach a real handset. Every other fixture number stays in the unreachable 555-01XX range.
 ```
 
-Your number is now on the first defendant of two cases, one falling at each
-cadence, so every cadence has one obvious row to test against.
+Your number replaces the two upcoming hearing reminder numbers. The warrant
+warning for case 000115 keeps its fixture number.
 
 Any US format works — `+14045551234`, `(404) 555-1234`, `404.555.1234`. It is
 normalized to E.164 before it is written, and a number that is not a valid US
@@ -763,6 +762,7 @@ After a plain reseed, with no phone of your own:
 |---|---|---|---|
 | seven days out | 13 | 9 | 8 |
 | one day out | 2 | 2 | 2 |
+| warrant warning (grace period ended yesterday) | 1 | 1 | 1 |
 
 Seven days out is where the dirty data lives, and the three columns are three
 different bugs waiting to happen. Four rows carry numbers nobody can dial

@@ -41,6 +41,11 @@ def test_only_yesterdays_unresolved_case_gets_a_warning(repository):
     assert missed.first_name == "JAMES"
     assert missed.phone_number == "(404) 555-0101"
 
+    config = DatabaseConfig.from_env()
+    with open_connection(config) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT CreateDate FROM dbo.tblCaseCompliance WHERE CaseID = 15")
+        assert missed.event_datetime == cursor.fetchone()[0]
+
 
 def test_upcoming_hearings_matches_the_canonical_query(repository):
     hearings = repository.upcoming_hearings(days_ahead=7)

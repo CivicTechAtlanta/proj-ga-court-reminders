@@ -110,19 +110,21 @@ def test_a_non_list_of_thresholds_is_refused(monkeypatch):
         main.handler({"thresholds": "ONE_DAY"}, None)
 
 
-def test_the_documented_sample_event_runs(monkeypatch):
-    """The event the README tells a newcomer to invoke."""
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("reminder-run.json", ReminderThreshold.ONE_DAY),
+        ("warrant-run.json", ReminderThreshold.WARRANT),
+    ],
+)
+def test_the_documented_sample_event_runs(monkeypatch, filename, expected):
     from pathlib import Path
 
-    event = json.loads(
-        (
-            Path(__file__).resolve().parent.parent
-            / "script_helpers/events/reminder-run.json"
-        ).read_text()
-    )
+    events = Path(__file__).resolve().parents[1] / "script_helpers/events"
+    event = json.loads((events / filename).read_text())
     built = record_senders(monkeypatch)
 
     main.handler(event, None)
 
-    assert [sender.threshold for sender in built] == [ReminderThreshold.ONE_DAY]
+    assert [sender.threshold for sender in built] == [expected]
     assert isinstance(built[0].outbox, DryRunOutbox)

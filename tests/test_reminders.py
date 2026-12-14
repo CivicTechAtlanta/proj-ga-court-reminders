@@ -77,6 +77,7 @@ def sender(hearings=None, **kwargs):
 def test_each_threshold_knows_how_many_days_out_it_is():
     assert ReminderThreshold.SEVEN_DAYS.days == 7
     assert ReminderThreshold.ONE_DAY.days == 1
+    assert ReminderThreshold.WARRANT.days == -1
 
 
 @pytest.mark.parametrize(
@@ -85,6 +86,8 @@ def test_each_threshold_knows_how_many_days_out_it_is():
         ("ONE_DAY", ReminderThreshold.ONE_DAY),
         ("one_day", ReminderThreshold.ONE_DAY),
         (7, ReminderThreshold.SEVEN_DAYS),
+        ("warrant", ReminderThreshold.WARRANT),
+        (-1, ReminderThreshold.WARRANT),
         (ReminderThreshold.ONE_DAY, ReminderThreshold.ONE_DAY),
     ],
 )
