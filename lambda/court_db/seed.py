@@ -25,6 +25,7 @@ TABLES = [
     "tblEventType",
     "tblParty",
     "tblCase",
+    "tblCaseCompliance",
     "tblCaseParty",
     "tblPartyPhone",
     "tblEvent",
