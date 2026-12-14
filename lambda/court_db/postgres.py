@@ -19,7 +19,8 @@ SELECT DISTINCT
     dbo.fnGetLookupDescription(e.CourtRoomCode, 'CourtRoom') AS CourtRoom,
     pp.PhoneType,
     pp.PhoneNumber,
-    p.FirstName
+    p.FirstName,
+    cp.PartyID
 FROM tblCase c
 INNER JOIN tblCaseParty cp
     ON c.CaseID = cp.CaseID AND c.FirstDefendantID = cp.PartyID

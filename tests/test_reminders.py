@@ -35,6 +35,7 @@ def hearing(**overrides) -> Hearing:
         "phone_type": "CELL",
         "phone_number": "(404) 555-0101",
         "first_name": "Alice",
+        "party_id": 10,
     }
     return Hearing(**{**fields, **overrides})
 
@@ -358,17 +359,44 @@ def test_two_people_sharing_a_phone_are_each_told_about_their_hearing():
     """The seven-day text greets by name, so one text for the phone would
     leave the second person out."""
     messages = sender(
-        [hearing(), hearing(case_id=5, case_party_id=6, first_name="Ben")]
+        [hearing(), hearing(case_id=5, case_party_id=6, party_id=11, first_name="Ben")]
     ).generate()
 
     assert [m.message.split(",")[0] for m in messages] == ["Alice", "Ben"]
     assert len({m.reminder_id for m in messages}) == 2
 
 
+@pytest.mark.parametrize("threshold", list(ReminderThreshold))
+@pytest.mark.parametrize("name", ["James", "FNU"])
+def test_people_who_cannot_be_told_apart_by_name_are_still_both_texted(threshold, name):
+    """Two people on one phone, due at different times, who share a first
+    name or both have none."""
+    morning = hearing(first_name=name, event_datetime=datetime(2026, 9, 28, 9, 0))
+    afternoon = hearing(
+        case_id=5,
+        case_party_id=6,
+        party_id=11,
+        first_name=name,
+        event_datetime=datetime(2026, 9, 28, 14, 0),
+    )
+    messages = sender_for(
+        threshold,
+        repository=FakeRepository([morning, afternoon]),
+        outbox=DryRunOutbox(),
+    ).generate()
+
+    assert ["9:00 AM" in messages[0].message, "2:00 PM" in messages[1].message] == [
+        True,
+        True,
+    ]
+    assert len({m.reminder_id for m in messages}) == 2
+
+
 def test_one_phone_is_never_sent_the_same_words_twice():
     """The day-before text names nobody, so two people due at the same time
     would get identical texts."""
-    people = [hearing(), hearing(case_id=5, case_party_id=6, first_name="Ben")]
+    ben = hearing(case_id=5, case_party_id=6, party_id=11, first_name="Ben")
+    people = [hearing(), ben]
     messages, skipped = sender_for(
         "ONE_DAY", repository=FakeRepository(people), outbox=DryRunOutbox()
     )._plan()

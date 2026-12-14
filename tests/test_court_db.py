@@ -24,6 +24,7 @@ SAMPLE_ROW = (
     "CELL",
     "+14045550142",
     "JAMES",
+    303,
 )
 
 
@@ -100,6 +101,7 @@ def test_adapters_map_rows_to_hearings(repository_class):
             phone_type="CELL",
             phone_number="+14045550142",
             first_name="JAMES",
+            party_id=303,
         )
     ]
     (_, params) = connection.cursor_used.executed[0]
@@ -116,8 +118,8 @@ def test_adapters_share_the_column_contract(repository_class):
     (sql, _) = connection.cursor_used.executed[0]
     first_column = sql.split("SELECT DISTINCT")[1].split(",")[0].strip()
     assert first_column == "c.CaseID"
-    # FirstName is last: Hearing.from_row reads the columns by position.
-    assert "pp.PhoneNumber,\n    p.FirstName\nFROM" in sql
+    # Hearing.from_row reads the columns by position.
+    assert "pp.PhoneNumber,\n    p.FirstName,\n    cp.PartyID\nFROM" in sql
 
 
 def test_config_defaults_match_the_floci_database():

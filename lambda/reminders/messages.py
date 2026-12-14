@@ -112,20 +112,20 @@ def reminder_id(label: str, hearing, to: str) -> str:
     with two cell numbers on file is reached on both, while the same number
     stored in two formats (which DISTINCT cannot collapse) is texted once.
 
-    Distinct per court date and per name greeted, but not per hearing. One
-    person with two cases on one day gets one text, carrying the earlier
-    time. Two people sharing a phone each have an id, so the second is not
-    dropped for the first (the pipeline still collapses them when their
-    texts would be word for word the same). Someone in court on consecutive
-    days still hears about each.
+    Distinct per court date and per person, but not per hearing. One person
+    with two cases on one day gets one text, carrying the earlier time. Two
+    people sharing a phone each have an id, so the second is not dropped for
+    the first (the pipeline still collapses them when their texts would be
+    word for word the same). A person is the court's PartyID, not a name:
+    two people on one phone can share a first name, or both have none.
+    Someone in court on consecutive days still hears about each.
 
-    The number and name are hashed rather than included. The sender prints
-    this id when it suppresses a duplicate, CloudWatch keeps logs for
+    The number and PartyID are hashed rather than included. The sender
+    prints this id when it suppresses a duplicate, CloudWatch keeps logs for
     years, and a phone number ties a person to a court case.
     """
     day = _court_day(hearing.event_datetime)
-    who = f"{to}|{(first_name(hearing) or '').casefold()}"
-    return f"{label}:{day:%Y%m%d}:{_tag(who)}"
+    return f"{label}:{day:%Y%m%d}:{_tag(f'{to}|{hearing.party_id}')}"
 
 
 def _court_day(event_datetime) -> date:

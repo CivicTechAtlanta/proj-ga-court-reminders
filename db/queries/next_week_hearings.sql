@@ -3,9 +3,10 @@
 --
 -- Deltas from prod: WITH(NOLOCK) dropped, DATEADD(d,N,CONVERT(DATE,GETDATE()))
 -- rewritten as CURRENT_DATE + N, and an ORDER BY added for stable output.
--- One addition to prod's query: the tblParty join and p.FirstName, which the
--- reminder copy greets people with. The join adds no rows. tblParty and its
--- column names come from our fixture schema and are not yet checked against prod.
+-- Additions to prod's query: the tblParty join and p.FirstName, which the
+-- reminder copy greets people with, and cp.PartyID, which tells apart people
+-- who share a phone. Neither adds rows. tblParty and its column names come
+-- from our fixture schema and are not yet checked against prod.
 -- Identifiers and dbo.fnGetLookupDescription run as in prod.
 --
 -- The PhoneType filter below is prod's verbatim, and it is NOT case-sensitive:
@@ -22,7 +23,8 @@ SELECT DISTINCT
     dbo.fnGetLookupDescription(e.CourtRoomCode, 'CourtRoom') AS CourtRoom,
     pp.PhoneType,
     pp.PhoneNumber,
-    p.FirstName
+    p.FirstName,
+    cp.PartyID
 FROM tblCase c
 INNER JOIN tblCaseParty cp
     ON c.CaseID = cp.CaseID AND c.FirstDefendantID = cp.PartyID

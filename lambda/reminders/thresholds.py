@@ -16,6 +16,7 @@ a `Hearing` (see court_db/models.py):
                              it, the pipeline normalizes and validates it
     hearing.first_name       as typed by a clerk, so never put it in a text
                              directly; use first_name(hearing)
+    hearing.party_id         the person; one text per party_id and phone a day
     hearing.case_id, hearing.case_party_id
 
 Helpers format the parts of a hearing the way the copy writes them:
