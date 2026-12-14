@@ -9,12 +9,13 @@ Handlers should import only from this package root:
 
 from .config import DatabaseConfig
 from .factory import court_case_repository
-from .models import Hearing
+from .models import Hearing, MissedHearing
 from .repository import CourtCaseRepository
 
 __all__ = [
     "CourtCaseRepository",
     "DatabaseConfig",
     "Hearing",
+    "MissedHearing",
     "court_case_repository",
 ]

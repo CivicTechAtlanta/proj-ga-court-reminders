@@ -127,9 +127,9 @@ Local Lambdas are ready. Run: ./script/run CourtBotMain script_helpers/events/he
 
 ### Step 5: Try it
 
-Invoke the main Lambda, which asks the database who has a hearing seven days
-or one day out and reports the reminders due for each (eight and two right
-after a start):
+Run the main Lambda. With freshly seeded data, expect eight seven-day
+hearing reminders, two one-day hearing reminders and one warrant warning
+for a missed hearing whose grace period ended yesterday.
 
 ```bash
 ./script/run CourtBotMain
@@ -204,12 +204,13 @@ Server in AWS.
 After changing Lambda code, redeploy and invoke by CDK construct name:
 
 ```bash
-./script/redeploy 
+./script/redeploy
 ./script/run CourtBotMain script_helpers/events/hello-api.json
 ```
 
-The response and any function error print in your terminal. The second argument is a event json file. It is
-optional for Lambdas that accept an empty event:
+The response and any function error print in your terminal. The second
+argument is a JSON event file. You can omit it for Lambdas that accept
+an empty event.
 
 ```bash
 ./script/run CourtBotMessageStatus
@@ -471,19 +472,20 @@ can quietly become the destination.
 
 ### The daily reminder run
 
-`CourtBotMain` is the producer: once a day it asks the court database who has
-a hearing seven days or one day out, turns each into a text, and puts it on
-the outbox queue. `CourtBotDailyReminders`, an EventBridge rule, is the only
-thing that invokes it.
+Each day `CourtBotDailyReminders` invokes `CourtBotMain` to queue reminders
+for hearings seven days and one day away. The `WARRANT` warning goes to
+first defendants on open cases with an incomplete FTA or FTASB due yesterday
+and no hearing scheduled today or later on that case. The mock data uses
+`CreateDate` as the missed court date and `RequiredBy` as the last day of
+the grace period.
 
 ```
 EventBridge -> CourtBotMain -> CourtBotOutbox -> CourtBotMessageSender
 ```
 
 The message copy lives in `lambda/reminders/thresholds.py`, one class per
-threshold with one `message()` each. Everything around it -- the query window,
-phone normalization, the ids, batching and queueing -- is in
-`lambda/reminders/logic.py` and is the same for both.
+threshold. All three share phone normalization, ids, batching and queueing
+in `lambda/reminders/logic.py`. The warrant warning spans multiple SMS segments.
 
 **Nothing is texted yet.** The stack deploys with `REMINDERS_DRY_RUN` set, so
 a run generates the reminders, reports them, and queues nothing. Clearing that
@@ -510,11 +512,17 @@ is 8am in Georgia in winter and 9am in summer.
 
 The scheduled run and an empty event are the same thing. `./script/run CourtBotMain`
 sends `{}` when given no event file, and that is what EventBridge delivers: no
-threshold named, so both run. Nothing else needs setting up, and there is
+threshold named, so all three run. Nothing else needs setting up, and there is
 no way to make the rule itself fire early.
 
 ```bash
 ./script/run CourtBotMain
+```
+
+To preview just the warning for case 000115 after reseeding, use a dry run.
+
+```bash
+./script/run CourtBotMain script_helpers/events/warrant-run.json
 ```
 
 Read `would_send` in the response. It holds one entry per reminder with its
@@ -525,9 +533,6 @@ Working on one threshold, the loop is edit, deploy, invoke:
 
 ```bash
 ./script/redeploy
-```
-
-```bash
 ./script/run CourtBotMain script_helpers/events/reminder-run.json
 ```
 
@@ -621,8 +626,8 @@ That catches the obvious cases. It is a habit, not a guarantee.
 
 ```bash
 ./script/test      # unit tests, plus integration tests when the stack is up
-./script/lint          # ruff check
-./script/format       # ruff format
+./script/lint      # ruff check
+./script/format    # ruff format
 ```
 
 ## Testing the reminder cadences
@@ -635,9 +640,9 @@ rather than an unreachable test number.
 You need the local stack running first — work through
 [Getting started](#getting-started) if you have not.
 
-One thing this does not do yet: nothing in the repo turns hearings into
-queued texts on its own. That producer is still to come, so today this gets
-your number into the fixtures and you drive the send yourself — see
+Reseeding updates the database without sending any texts. By default,
+`CourtBotMain` runs in dry-run mode and shows the messages it would queue
+in `would_send`. To send a text to your phone, see
 [Sending a test text locally](#sending-a-test-text-locally).
 
 ### Why you have to reseed
@@ -714,8 +719,8 @@ reminder ladder now points at ***1234
 These rows can now reach a real handset. Every other fixture number stays in the unreachable 555-01XX range.
 ```
 
-Your number is now on the first defendant of two cases, one falling at each
-cadence, so every cadence has one obvious row to test against.
+Your number replaces the two upcoming hearing reminder numbers. The warrant
+warning for case 000115 keeps its fixture number.
 
 Any US format works — `+14045551234`, `(404) 555-1234`, `404.555.1234`. It is
 normalized to E.164 before it is written, and a number that is not a valid US
@@ -755,6 +760,7 @@ After a plain reseed, with no phone of your own:
 |---|---|---|---|
 | seven days out | 13 | 9 | 8 |
 | one day out | 2 | 2 | 2 |
+| warrant warning (grace period ended yesterday) | 1 | 1 | 1 |
 
 Seven days out is where the dirty data lives, and the three columns are three
 different bugs waiting to happen. Four rows carry numbers nobody can dial
@@ -877,6 +883,6 @@ database anyone depends on.
 | `ARRAIGN` / `PRELIM` | Arraignment / preliminary hearing. See the [reference data](lambda/court_db/seed/postgres/02-reference-data.sql) for all hearing types and courtroom codes. |
 | `JC1` | Justice Center Courtroom 1 in the mock data. |
 | `7/1` | The two hearing reminders go out seven days and one day before court. |
-| SMS | Short Message Service, the text messages sent through TrueDialog. |
-| E.164 | International phone number format. The sender converts `(404) 555-0101` to `+14045550101`. |
-| GSM-7 | The character set the reminder tests check so each message fits in one SMS segment. |
+| `SMS` | Short Message Service, the text messages sent through TrueDialog. |
+| `E.164` | International phone number format. The sender converts `(404) 555-0101` to `+14045550101`. |
+| `GSM-7` | The SMS character set used to check that each hearing reminder fits in one segment. The warrant warning spans multiple segments. |

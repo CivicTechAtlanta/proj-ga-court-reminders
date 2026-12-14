@@ -1,0 +1,4 @@
+{
+  "thresholds": ["WARRANT"],
+  "dry_run": true
+}

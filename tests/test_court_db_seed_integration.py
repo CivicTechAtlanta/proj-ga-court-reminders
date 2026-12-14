@@ -93,6 +93,16 @@ def test_postgres_open_compliance_cases():
         assert_open_compliance_cases(connection)
 
 
+def test_sqlserver_warns_only_for_yesterdays_unresolved_case(sqlserver_config):
+    config, _ = sqlserver_config
+    (missed,) = court_case_repository(config).warrant_warnings()
+    assert missed.case_number == "CR-2026-000115"
+
+    with sqlserver.open_connection(config) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT CreateDate FROM dbo.tblCaseCompliance WHERE CaseID = 15")
+        assert missed.event_datetime == cursor.fetchone()[0]
+
+
 def test_sqlserver_returns_the_documented_hearings(sqlserver_config):
     config, _ = sqlserver_config
     hearings = SqlServerCourtCaseRepository(config).upcoming_hearings()

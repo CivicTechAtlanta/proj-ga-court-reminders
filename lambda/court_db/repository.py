@@ -7,7 +7,7 @@ chosen in factory.py.
 
 from abc import ABC, abstractmethod
 
-from .models import Hearing
+from .models import Hearing, MissedHearing
 
 
 class CourtCaseRepository(ABC):
@@ -25,6 +25,10 @@ class CourtCaseRepository(ABC):
         The window is court-local: inclusive of midnight days_ahead out,
         exclusive of midnight the day after.
         """
+
+    @abstractmethod
+    def warrant_warnings(self) -> list[MissedHearing]:
+        """Unresolved missed hearings whose grace period ended yesterday."""
 
     @abstractmethod
     def hearings_for_case(self, case_number: str) -> list[Hearing]:

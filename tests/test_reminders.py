@@ -1,12 +1,12 @@
 """The producer end: query, generate, send, and the ids that make it safe."""
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
 import message_sender
-from court_db import Hearing
+from court_db import Hearing, MissedHearing
 from reminders import (
     DryRunOutbox,
     Outbox,
@@ -19,6 +19,9 @@ from reminders import (
     reminder_id,
     sender_for,
 )
+
+
+HEARING_THRESHOLDS = (ReminderThreshold.SEVEN_DAYS, ReminderThreshold.ONE_DAY)
 
 
 def hearing(**overrides) -> Hearing:
@@ -74,6 +77,7 @@ def sender(hearings=None, **kwargs):
 def test_each_threshold_knows_how_many_days_out_it_is():
     assert ReminderThreshold.SEVEN_DAYS.days == 7
     assert ReminderThreshold.ONE_DAY.days == 1
+    assert ReminderThreshold.WARRANT.days == -1
 
 
 @pytest.mark.parametrize(
@@ -82,6 +86,8 @@ def test_each_threshold_knows_how_many_days_out_it_is():
         ("ONE_DAY", ReminderThreshold.ONE_DAY),
         ("one_day", ReminderThreshold.ONE_DAY),
         (7, ReminderThreshold.SEVEN_DAYS),
+        ("warrant", ReminderThreshold.WARRANT),
+        (-1, ReminderThreshold.WARRANT),
         (ReminderThreshold.ONE_DAY, ReminderThreshold.ONE_DAY),
     ],
 )
@@ -95,8 +101,8 @@ def test_an_unknown_threshold_says_what_the_choices_are():
 
 
 def test_the_daily_run_counts_down_from_seven():
-    assert [s.days for s in every_sender()] == [7, 1]
-    assert [s.label for s in every_sender()] == ["SEVEN_DAYS", "ONE_DAY"]
+    assert [s.days for s in every_sender()] == [7, 1, -1]
+    assert [s.label for s in every_sender()] == ["SEVEN_DAYS", "ONE_DAY", "WARRANT"]
 
 
 def test_a_sender_without_a_threshold_still_works_from_days_alone():
@@ -113,8 +119,8 @@ def test_the_base_class_refuses_to_guess_a_window():
 # ------------------------------------------------------------------ query
 
 
-def test_each_threshold_queries_its_own_window():
-    for threshold in ReminderThreshold:
+def test_each_hearing_threshold_queries_its_own_window():
+    for threshold in HEARING_THRESHOLDS:
         repository = FakeRepository()
         sender_for(threshold, repository=repository, outbox=DryRunOutbox()).query()
         assert repository.asked_for == [threshold.days]
@@ -204,13 +210,48 @@ def test_a_court_date_is_written_the_way_a_person_says_it(when):
     assert court_date(hearing(event_datetime=when)) == "Monday, October 5"
 
 
-@pytest.mark.parametrize("threshold", list(ReminderThreshold))
-def test_every_threshold_fits_in_one_sms_segment(threshold):
+@pytest.mark.parametrize("threshold", HEARING_THRESHOLDS)
+def test_each_hearing_reminder_fits_in_one_sms_segment(threshold):
     """TrueDialog bills and splits by segment. Wednesday, September 30 is
     the longest date the copy can carry."""
     text = copy_for(threshold, datetime(2026, 9, 30, 9, 0))
     assert len(text) <= 160
     assert set(text) <= GSM_7, set(text) - GSM_7
+
+
+def test_warrant_warning_uses_the_missed_date_and_the_existing_outbox():
+    class Repository:
+        def warrant_warnings(self):
+            return [
+                MissedHearing("CR-2026-000115", date(2026, 9, 5), " Aisha ", phone)
+                for phone in ("4045550103", "(404) 555-0103", "unknown")
+            ]
+
+    warning = sender_for("WARRANT", repository=Repository(), outbox=DryRunOutbox())
+    result = warning.run()
+
+    assert result["queued"] == 0
+    assert result["skipped"] == {"duplicate": 1, "unusable_phone": 1}
+    (message,) = result["would_send"]
+    assert message["to"] == "+14045550103"
+    assert message["message"] == (
+        "Aisha, you missed court on September 5. Go to Atlanta Muni Court at "
+        "150 Garnett St. SW immediately to avoid a warrant and driver's license "
+        "suspension. Questions: 404-954-7914."
+    )
+    assert set(message["message"]) <= GSM_7
+    assert message["reminder_id"].startswith("WARRANT:20260905:")
+    assert warning.generate()[0].reminder_id == message["reminder_id"]
+
+
+@pytest.mark.parametrize("name", [" ", "FNU"])
+def test_warrant_warning_omits_an_unknown_first_name(name):
+    missed = MissedHearing("CR-2026-000115", date(2026, 2, 1), name, "4045550101")
+    assert (
+        sender_for("WARRANT")
+        .message(missed)
+        .startswith("You missed court on February 1.")
+    )
 
 
 # ------------------------------------------------------------ reminder ids
@@ -226,7 +267,7 @@ def test_each_threshold_gets_its_own_id_for_one_hearing():
         sender_for(threshold, repository=FakeRepository(), outbox=DryRunOutbox())
         .generate()[0]
         .reminder_id
-        for threshold in ReminderThreshold
+        for threshold in HEARING_THRESHOLDS
     }
     assert len(ids) == 2
 

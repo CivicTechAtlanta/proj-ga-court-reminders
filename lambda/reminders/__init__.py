@@ -18,6 +18,7 @@ from .thresholds import (
     OneDayReminder,
     ReminderThreshold,
     SevenDayReminder,
+    WarrantWarning,
     every_sender,
     sender_for,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "ReminderThreshold",
     "SenderLogic",
     "SevenDayReminder",
+    "WarrantWarning",
     "court_date",
     "every_sender",
     "outbox",

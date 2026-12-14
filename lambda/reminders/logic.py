@@ -11,9 +11,8 @@ Each step takes the previous step's output, and each falls back to running
 the step before it when called on its own, so `sender.send()` is the whole
 pipeline and `run()` is the same thing with a summary worth logging.
 
-Only `message()` is meant to be overridden. Everything else -- the query
-window, phone normalization, id minting, batching -- is the same for every
-threshold and lives here. See thresholds.py for where the copy goes.
+Thresholds supply the copy and can override query() for a different
+window. Phone normalization, ids and batching are shared.
 """
 
 from court_db import court_case_repository
