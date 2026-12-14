@@ -17,6 +17,7 @@ import cdk_stack as reminder_module
 import database_stack as database_module
 from cdk_stack import CourtReminderStack
 from database_stack import CourtDatabaseStack
+from reminders import thresholds
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ENV = aws_cdk.Environment(account="123456789012", region="us-east-1")
@@ -552,6 +553,14 @@ def test_the_producer_queues_nothing_until_the_copy_is_approved():
     assert reminder_module.REMINDERS_DRY_RUN == "true"
     env = producer_resource["Properties"]["Environment"]["Variables"]
     assert env["REMINDERS_DRY_RUN"] == "true"
+
+
+def test_texting_cannot_be_switched_on_while_the_website_is_a_placeholder():
+    """The copy still says "[Website]". Fill in WEBSITE before clearing the
+    dry-run flag, or people are texted the placeholder."""
+    assert (
+        reminder_module.REMINDERS_DRY_RUN == "true" or thresholds.WEBSITE != "[Website]"
+    )
 
 
 def test_the_producer_stays_in_the_vpc_for_the_database():

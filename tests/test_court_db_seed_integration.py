@@ -109,6 +109,8 @@ def test_sqlserver_matches_local_postgres(sqlserver_config):
             hearing.court_room,
             hearing.phone_type,
             hearing.phone_number,
+            hearing.first_name,
+            hearing.party_id,
         )
 
     sqlserver_hearings = SqlServerCourtCaseRepository(config).upcoming_hearings()

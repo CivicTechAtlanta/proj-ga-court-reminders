@@ -18,10 +18,14 @@ SELECT DISTINCT
     ce.CaseStartDateTime AS EventDateTime,
     dbo.fnGetLookupDescription(e.CourtRoomCode, 'CourtRoom') AS CourtRoom,
     pp.PhoneType,
-    pp.PhoneNumber
+    pp.PhoneNumber,
+    p.FirstName,
+    cp.PartyID
 FROM tblCase c
 INNER JOIN tblCaseParty cp
     ON c.CaseID = cp.CaseID AND c.FirstDefendantID = cp.PartyID
+INNER JOIN tblParty p
+    ON cp.PartyID = p.PartyID
 INNER JOIN tblPartyPhone pp
     ON cp.PartyID = pp.PartyID
 INNER JOIN tblCaseEvent ce
