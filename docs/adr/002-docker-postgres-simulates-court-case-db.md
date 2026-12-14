@@ -6,7 +6,7 @@ Accepted, amended 2026-09-02: the Postgres no longer runs as its own compose
 service. `CourtDatabaseStack` deploys it to Floci as an RDS Postgres instance,
 seeded during `cdk deploy` by the same scripts (now under
 `lambda/court_db/seed/postgres/`), and docker-compose.yml publishes Floci's
-RDS proxy port (7001) so `./script/db/psql`, GUIs, and the integration tests reach
+RDS proxy port (7001) so `./script/db/psql --mock`, GUIs, and the integration tests reach
 it from the host.
 
 Amended 2026-09-16: this ADR previously claimed the reminder query's

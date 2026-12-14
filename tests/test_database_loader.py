@@ -5,6 +5,7 @@ import json
 import pytest
 
 import database_loader
+import cfn_response
 from court_db import DatabaseConfig
 
 
@@ -66,8 +67,8 @@ def seeded(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        database_loader,
-        "_send_response",
+        cfn_response,
+        "send_response",
         lambda url, body: calls["responses"].append((url, body)),
     )
     return calls
@@ -161,7 +162,7 @@ def test_send_response_puts_json_to_the_response_url():
     thread.start()
     try:
         url = f"http://127.0.0.1:{server.server_port}/response?token=abc"
-        database_loader._send_response(url, {"Status": "SUCCESS", "Data": {"A": "1"}})
+        cfn_response.send_response(url, {"Status": "SUCCESS", "Data": {"A": "1"}})
     finally:
         server.shutdown()
 

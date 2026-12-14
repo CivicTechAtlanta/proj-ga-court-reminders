@@ -114,9 +114,11 @@ public container-image registries.
 
 
 `./script/setup` checks the tools, installs the Python
-dependencies, starts Floci, bootstraps it for CDK, and deploys both CDK stacks
-with dummy credentials. The deploy creates a Postgres database inside Floci and
-seeds it with the court fixtures. It will also verify the data in the database and TruDialog credentials. The first run takes a minute or two, mostly
+dependencies, starts Floci, bootstraps it for CDK, and deploys three runtime CDK stacks
+with dummy credentials. The deploy creates two Postgres databases inside Floci:
+a court mock seeded with fixtures, and an empty application database. Setup
+checks connections to both, queries the mock fixtures, and verifies TrueDialog
+credentials. The first run takes a minute or two, mostly
 building the Lambda bundles. It has worked when the output ends with something like:
 
 ```
@@ -154,7 +156,12 @@ postgresql://court:court@localhost:7001/courtdb
 ```
 
 The tables live in the `dbo` schema, mirroring the SQL Server layout. Or open a
-`psql` shell in a throwaway container with `./script/db/psql`.
+`psql` shell in a throwaway container with `./script/db/psql --mock`.
+For the separate, initially empty application database, use
+`./script/db/psql --app`. Setup prints both connection URLs; discover them again
+with `uv run python script_helpers/local_db_url.py --mock` or `--app`.
+The helper requires exactly one database selector and resolves the actual port
+from Floci, rather than assuming a port number.
 
 ## Starting from zero
 
@@ -229,10 +236,11 @@ event-source mappings, retries, or a DLQ.
 
 | Command | What it does |
 |---|---|
-| `./script/db/psql` | open a `psql` shell against the database |
+| `./script/db/psql --mock` | open a `psql` shell against the court mock |
+| `./script/db/psql --app` | open a `psql` shell against the application database |
 | `./script/db/reset` | re-seed the database, re-anchoring the 7/3/1 fixture dates |
 | `./script/db/reset +1...` | the same, with your own number on the case at each lead time |
-| `./script/db/verify` | verify database exists and data exists with expected row counts |
+| `./script/db/verify` | check both DB connections, query mock fixtures, and report app tables/migration version |
 
 The local database is Postgres standing in for the production Benchmark/Odyssey
 SQL Server schema; it is not engine-compatible with SQL Server, and all SQL
@@ -240,6 +248,46 @@ against it must leave identifiers unquoted. See
 [ADR 002](docs/adr/002-docker-postgres-simulates-court-case-db.md). Locally the
 Lambdas are built for your machine's CPU architecture (Floci runs them
 natively); in AWS they use Lambda's default x86-64.
+
+### Application database and adding a table
+
+`CourtAppDatabaseStack` owns a separate Postgres 16 database (`appdb`).
+It shares the mock's VPC, not its instance, credentials, or data. No app tables
+are created initially, not even a migration history table. Treat the court mock
+as read-only application input: its loader/reset commands are only for test
+fixtures and must never target the app database. The existing DynamoDB sent
+reminder log remains unchanged.
+
+To add a table, add an immutable UTF-8 SQL file under
+`lambda/app_db/migrations/`, for example `V0001__create_preferences.sql`.
+Use increasing four-digit versions and lowercase snake-case descriptions.
+Do not edit, remove, or insert versions before already-applied migrations.
+Use ordinary transactional Postgres SQL without `BEGIN`/`COMMIT`, database
+creation, or nontransactional operations such as `CREATE INDEX CONCURRENTLY`.
+
+Deploy `CourtReminderStack`: the migration Lambda applies pending files in order,
+one transaction per file, recording checksums in `public.schema_migrations`.
+A database advisory lock serializes concurrent migration invocations. A failed
+migration rolls back its SQL and history entry; earlier committed migrations
+remain applied. CloudFormation rollback **does not undo migrations**; use
+backwards-compatible changes and forward corrective migrations. Migrations have
+a 60-second statement timeout and a five-minute Lambda limit; plan large data
+backfills separately. Never use the mock's destructive seed loader for app data.
+
+In-VPC Lambdas, including message response and status, receive `APP_DB_NAME` and
+`APP_DB_SECRET_ID`, with database network access and permission to read the
+secret. The sender stays outside the VPC to reach TrueDialog and cannot connect
+directly to app Postgres. Future message tracking must preserve the provider's
+message/action ID alongside each tracked message record.
+
+Host-side `APP_DB_USER/PASSWORD/NAME/PORT` defaults are in `.template.env`
+(`app/app/appdb/7002`). Ports are only defaults; use the URL helper for live values.
+For an existing local setup, `./script/reset` rebuilds all local state to add the
+new stack; **this deletes local data**, including app data.
+
+Migration integration tests can use an explicitly disposable Postgres server:
+`APP_DB_TEST_DSN=postgresql://... uv run pytest tests/test_app_db_integration.py`.
+The test user needs `CREATEDB`; tests create and drop a uniquely named database.
 
 ### Sending a test text locally
 
@@ -787,18 +835,31 @@ Merges to `main` deploy through the repository's GitHub Actions pipeline.
 Manual deployment needs the AWS CLI and configured credentials. Do not set
 `AWS_ENDPOINT_URL` when targeting real AWS.
 
-The same two stacks deploy: `CourtDatabaseStack` becomes RDS SQL Server
+The same three runtime stacks deploy: `CourtDatabaseStack` becomes RDS SQL Server
 Express (instance `courtbot-dev`) in an isolated-subnet VPC with generated
 credentials in Secrets Manager, and `CourtReminderStack` places the Lambdas
 in that VPC, except the text sender, which runs outside it behind a public
-function URL (see [Text messages](#text-messages-truedialog)). The instance
-is not reachable from outside the VPC.
+function URL (see [Text messages](#text-messages-truedialog)).
+`CourtAppDatabaseStack` adds encrypted, private RDS Postgres 16
+(`courtbot-app-dev`, `db.t4g.micro`, 20 GB, seven-day backups) in the same VPC,
+with separately generated credentials in Secrets Manager. Neither database is
+publicly reachable. The existing `cdk deploy CourtReminderStack` command deploys
+both database dependencies; no separate deployment command is required.
+
+The AWS app instance has deletion protection, and its instance, secret,
+secret attachment, subnet group, and security groups are retained on stack
+deletion/replacement. This is intentionally different from the disposable mock.
+Do not delete the shared network while retained app resources still use it.
+After deleting the app stack, recover/import the retained resources rather than
+blindly redeploying: the fixed instance name otherwise conflicts. Intentional
+permanent removal requires backups, disabling deletion protection, and explicit
+cleanup of the retained resources.
 
 Add project dependencies with `uv add <dependency>`
 
 ### Seeding the deployed database
 
-Both deployments seed their database during `cdk deploy`: RDS SQL Server
+Both deployments seed only their mock court database during `cdk deploy`: RDS SQL Server
 Express in AWS, RDS Postgres on Floci. `CourtReminderStack` runs the
 `CourtBotDatabaseLoader` Lambda as a CloudFormation custom resource (the
 pattern from AWS's

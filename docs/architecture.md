@@ -28,17 +28,25 @@ same CDK code deploys to both.
   CloudFormation custom resource.
 - **Court case database** -- RDS, holding the Odyssey-shaped hearing tables.
   SQL Server Express in AWS, Postgres under Floci.
+- **Application database** -- separate Postgres 16 RDS instance in
+  `CourtAppDatabaseStack`, sharing the VPC but not the court mock's credentials
+  or data. Initially empty; immutable SQL migrations add tables later.
+  App data is never seeded or reset by the mock loader.
+- **CourtBotAppDatabaseMigrator** -- applies pending app migrations during
+  deployment, one transaction per file. With no files, creates no tables.
 - **Outbox queue** -- SQS, feeding the sender, with a dead letter queue for
   messages that keep failing. Nothing produces messages yet.
 - **Sent reminders table** -- DynamoDB, recording which reminders already went
   out so a queue retry cannot text somebody twice.
-- **Secrets Manager** -- the database credentials, the TrueDialog API key and
+- **Secrets Manager** -- separate credentials for both databases, the TrueDialog API key and
   secret, and the key guarding the sender's public URL.
 
 ## Networking
 
 Every Lambda except the sender runs in an isolated-subnet VPC beside the
-database, with no route to the internet. The sender runs outside it, because
+databases, with no route to the internet. In-VPC Lambdas receive both database
+secrets and client security groups. The sender has no app database access and
+continues using its existing DynamoDB sent log. It runs outside the VPC because
 it has to reach TrueDialog and a NAT gateway would cost more than the rest of
 the development environment. Production must put it inside the VPC; see
 [ADR 004](adr/004-text-sender-runs-outside-the-vpc.md) for the reasoning and

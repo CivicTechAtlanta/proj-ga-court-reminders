@@ -23,6 +23,7 @@ from aws_cdk import (
 from aws_cdk import aws_lambda_python_alpha as lp
 
 from database_stack import CourtDatabaseStack
+from app_database_stack import CourtAppDatabaseStack
 
 # The x-api-key value the text sender accepts on Floci, where nothing is at
 # stake. In AWS, CloudFormation generates a random one (see _sender_api_key).
@@ -66,12 +67,13 @@ REMINDERS_DRY_RUN = "true"
 
 
 class CourtReminderStack(Stack):
-    """The reminder Lambdas, placed next to the court database.
+    """The reminder Lambdas, placed next to the mock and application databases.
 
     Every Lambda except the text sender joins the database VPC and client
     security group and gets the COURT_DB_* settings the court_db wrapper
     reads: the engine the database stack chose (SQL Server in AWS, Postgres
-    on Floci) and the Secrets Manager secret holding its credentials. The
+    on Floci) and the Secrets Manager secret holding its credentials.
+    APP_DB_* separately identifies the persistent application database. The
     sender runs outside the VPC behind a public function URL instead, so it
     can reach TrueDialog and developers can reach it (see _expose_sender).
     """
@@ -81,10 +83,12 @@ class CourtReminderStack(Stack):
         scope: Construct,
         construct_id: str,
         database: CourtDatabaseStack,
+        app_database: CourtAppDatabaseStack,
         **kwargs,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
         self._database = database
+        self._app_database = app_database
 
         main = self._function("CourtBotMain", "main.py", timeout=Duration.minutes(15))
         sender = self._function(
@@ -104,6 +108,30 @@ class CourtReminderStack(Stack):
             "CourtBotMessageStatus", "message_status.py", timeout=Duration.minutes(15)
         )
         self._seed_database()
+        self._migrate_app_database()
+
+    def _migrate_app_database(self) -> None:
+        loader = self._function(
+            "CourtBotAppDatabaseMigrator",
+            "app_database_migrator.py",
+            timeout=Duration.minutes(5),
+        )
+        migrations = CustomResource(
+            self,
+            "AppDatabaseMigrations",
+            service_token=loader.function_arn,
+            resource_type="Custom::AppDatabaseMigrations",
+            properties={"MigrationsVersion": _migrations_version()},
+        )
+        migrations.node.add_dependency(self._app_database.database)
+        migrations.node.add_dependency(self._app_database.credentials_secret)
+        migrations.node.add_dependency(loader.log_group)
+        CfnOutput(
+            self,
+            "AppDatabaseMigrationsApplied",
+            value=migrations.get_att_string("Applied"),
+            description="Application migrations applied during this deployment",
+        )
 
     def _expose_sender(self, sender: lp.PythonFunction) -> None:
         """Inbound and outbound traffic for the text sender.
@@ -448,6 +476,7 @@ class CourtReminderStack(Stack):
         )
         if in_vpc:
             self._database.credentials_secret.grant_read(function)
+            self._app_database.credentials_secret.grant_read(function)
         return function
 
     def _database_placement(self) -> dict:
@@ -458,7 +487,10 @@ class CourtReminderStack(Stack):
             "vpc_subnets": aws_ec2.SubnetSelection(
                 subnet_type=aws_ec2.SubnetType.PRIVATE_ISOLATED
             ),
-            "security_groups": [database.client_security_group],
+            "security_groups": [
+                database.client_security_group,
+                self._app_database.client_security_group,
+            ],
             "environment": {
                 "COURT_DB_ENGINE": database.engine,
                 # SQL Server secrets carry no dbname; the seed creates this
@@ -466,6 +498,8 @@ class CourtReminderStack(Stack):
                 # The ARN, not the name: CDK derives names by parsing AWS's
                 # random-suffix ARN format, which Floci's ARNs do not follow.
                 "COURT_DB_SECRET_ID": database.credentials_secret.secret_arn,
+                "APP_DB_NAME": self._app_database.database_name,
+                "APP_DB_SECRET_ID": self._app_database.credentials_secret.secret_arn,
             },
         }
 
@@ -486,6 +520,19 @@ def _host_architecture() -> aws_lambda.Architecture:
 
 
 _SEED_ROOT = Path(__file__).resolve().parent.parent / "lambda" / "court_db" / "seed"
+_MIGRATIONS_ROOT = (
+    Path(__file__).resolve().parent.parent / "lambda" / "app_db" / "migrations"
+)
+
+
+def _migrations_version() -> str:
+    digest = hashlib.sha256()
+    for script in sorted(_MIGRATIONS_ROOT.iterdir()):
+        if script.name == ".gitkeep":
+            continue
+        digest.update(script.name.encode())
+        digest.update(script.read_bytes())
+    return digest.hexdigest()[:12]
 
 
 def _seed_version() -> str:

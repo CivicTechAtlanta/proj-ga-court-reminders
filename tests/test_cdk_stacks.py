@@ -17,25 +17,36 @@ import cdk_stack as reminder_module
 import database_stack as database_module
 from cdk_stack import CourtReminderStack
 from database_stack import CourtDatabaseStack
+from app_database_stack import CourtAppDatabaseStack
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ENV = aws_cdk.Environment(account="123456789012", region="us-east-1")
 
 
-def synth(local: bool, machine: str = "x86_64"):
+def synth(local: bool, machine: str = "x86_64", include_app: bool = False):
     context = json.loads((REPO_ROOT / "cdk.json").read_text())["context"]
     context["aws:cdk:bundling-stacks"] = []
     app = aws_cdk.App(context=context)
     database = CourtDatabaseStack(app, "CourtDatabaseStack", local=local, env=ENV)
+    app_database = CourtAppDatabaseStack(
+        app, "CourtAppDatabaseStack", vpc=database.vpc, local=local, env=ENV
+    )
     original = reminder_module.platform.machine
     reminder_module.platform.machine = lambda: machine
     try:
         reminder = CourtReminderStack(
-            app, "CourtReminderStack", database=database, env=ENV
+            app,
+            "CourtReminderStack",
+            database=database,
+            app_database=app_database,
+            env=ENV,
         )
     finally:
         reminder_module.platform.machine = original
-    return Template.from_stack(database), Template.from_stack(reminder)
+    result = Template.from_stack(database), Template.from_stack(reminder)
+    if include_app:
+        return (*result, Template.from_stack(app_database))
+    return result
 
 
 def functions(template):
@@ -84,7 +95,7 @@ def test_aws_database_is_encrypted_private_sql_server_with_no_nat():
 def test_aws_lambdas_join_the_vpc_and_read_the_secret():
     _, reminder = synth(local=False)
     lambdas = functions(reminder)
-    assert len(lambdas) == 5  # four handlers plus the seed loader
+    assert len(lambdas) == 6  # four handlers, seed loader, app migrator
     for logical_id, resource in lambdas.items():
         properties = resource["Properties"]
         assert "Architectures" not in properties, logical_id  # x86-64 default
@@ -98,7 +109,7 @@ def test_aws_lambdas_join_the_vpc_and_read_the_secret():
         assert env["COURT_DB_ENGINE"] == "sqlserver"
         assert env["COURT_DB_NAME"] == "courtdb"
         assert "COURT_DB_SECRET_ID" in env
-    reminder.resource_count_is("AWS::IAM::Policy", 5)
+    reminder.resource_count_is("AWS::IAM::Policy", 6)
     reminder.has_resource_properties(
         "AWS::IAM::Policy",
         {
@@ -506,6 +517,85 @@ def test_database_stack_rejects_nothing_but_exposes_engine_and_flags():
     assert CourtDatabaseStack(app, "A", local=True).engine == "postgres"
     assert CourtDatabaseStack(app, "B").engine == "sqlserver"
     assert database_module.CourtDatabaseStack(app, "C", local=False).local is False
+
+
+@pytest.mark.parametrize("local", [False, True])
+def test_app_database_is_separate_private_postgres_in_the_existing_vpc(local):
+    _, reminder, application = synth(local, include_app=True)
+    application.has_resource_properties(
+        "AWS::RDS::DBInstance",
+        {
+            "Engine": "postgres",
+            "DBName": "appdb",
+            "DBInstanceClass": "db.t4g.micro",
+            "StorageEncrypted": True,
+            "PubliclyAccessible": False,
+            "DeletionProtection": not local,
+        },
+    )
+    application.resource_count_is("AWS::EC2::VPC", 0)
+    application.resource_count_is("AWS::EC2::NatGateway", 0)
+    application.resource_count_is("Custom::CourtDatabaseSeed", 0)
+    policy = "Delete" if local else "Retain"
+    for kind in (
+        "AWS::RDS::DBInstance",
+        "AWS::SecretsManager::Secret",
+        "AWS::RDS::DBSubnetGroup",
+        "AWS::EC2::SecurityGroup",
+    ):
+        for resource in application.find_resources(kind).values():
+            assert resource["DeletionPolicy"] == policy
+            assert resource["UpdateReplacePolicy"] == policy
+    application.resource_count_is(
+        "AWS::SecretsManager::SecretTargetAttachment", 0 if local else 1
+    )
+    if local:
+        ((_, secret),) = application.find_resources(
+            "AWS::SecretsManager::Secret"
+        ).items()
+        rendered = json.dumps(secret["Properties"]["SecretString"])
+        for fragment in ('"username":"app"', '"password":"app"', '"dbname":"appdb"'):
+            assert fragment in rendered.replace(" ", "").replace("\\", "")
+    else:
+        application.has_resource_properties(
+            "AWS::RDS::DBInstance", {"DBInstanceIdentifier": "courtbot-app-dev"}
+        )
+        ((_, secret),) = application.find_resources(
+            "AWS::SecretsManager::Secret"
+        ).items()
+        assert "GenerateSecretString" in secret["Properties"]
+        application.has_resource(
+            "AWS::SecretsManager::SecretTargetAttachment", {"DeletionPolicy": "Retain"}
+        )
+    for resource in functions(reminder).values():
+        properties = resource["Properties"]
+        env = properties["Environment"]["Variables"]
+        if properties["Handler"] == "message_sender.handler":
+            assert not any(key.startswith("APP_DB_") for key in env)
+        else:
+            assert env["APP_DB_NAME"] == "appdb"
+            assert "APP_DB_SECRET_ID" in env
+            assert len(properties["VpcConfig"]["SecurityGroupIds"]) == 2
+            assert any(
+                env["APP_DB_SECRET_ID"] in resources
+                for resources in statements_granting(
+                    reminder, "secretsmanager:GetSecretValue"
+                )
+            )
+    (migration,) = reminder.find_resources("Custom::AppDatabaseMigrations").values()
+    assert len(migration["Properties"]["MigrationsVersion"]) == 12
+    assert "CourtBotAppDatabaseMigrator" in json.dumps(
+        migration["Properties"]["ServiceToken"]
+    )
+    assert any("AppDatabaseMigratorLogGroup" in dep for dep in migration["DependsOn"])
+    reminder.has_output("AppDatabaseMigrationsApplied", {})
+
+
+def test_migration_hash_changes_when_a_migration_is_added(tmp_path, monkeypatch):
+    monkeypatch.setattr(reminder_module, "_MIGRATIONS_ROOT", tmp_path)
+    before = reminder_module._migrations_version()
+    (tmp_path / "V0001__first.sql").write_text("CREATE TABLE example (id integer);")
+    assert reminder_module._migrations_version() != before
 
 
 # ------------------------------------------------- the daily reminder run

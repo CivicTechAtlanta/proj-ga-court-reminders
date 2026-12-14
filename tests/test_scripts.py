@@ -1,6 +1,9 @@
 """The helper scripts' decision logic, with Docker and AWS faked out."""
 
 import json
+from types import SimpleNamespace
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -110,6 +113,120 @@ def test_db_url_resolves_resources_through_the_stack():
     )
     with pytest.raises(SystemExit, match="found 0"):
         local_db_url._physical_id(resources, "AWS::RDS::DBInstance", "Missing")
+
+
+@pytest.mark.parametrize("flags", [[], ["--mock", "--app"]])
+def test_db_url_requires_exactly_one_target(monkeypatch, flags):
+    monkeypatch.setattr("sys.argv", ["local_db_url.py", *flags])
+    with pytest.raises(SystemExit) as exc:
+        local_db_url.main()
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("target", ["mock", "app"])
+@pytest.mark.parametrize("docker_network", [False, True])
+def test_db_url_selects_stack_and_resolves_live_port(
+    monkeypatch,
+    capsys,
+    target,
+    docker_network,
+):
+    stack, instance_prefix, secret_prefix = local_db_url.TARGETS[target]
+    monkeypatch.setenv("AWS_ENDPOINT_URL", local_db_url.LOCAL_ENDPOINT_URL)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "local_db_url.py",
+            f"--{target}",
+            *(["--docker-network"] if docker_network else []),
+        ],
+    )
+
+    def list_resources(StackName):
+        assert StackName == stack
+        return {
+            "StackResourceSummaries": [
+                {
+                    "ResourceType": "AWS::RDS::DBInstance",
+                    "LogicalResourceId": instance_prefix + "123",
+                    "PhysicalResourceId": "db-1",
+                },
+                {
+                    "ResourceType": "AWS::SecretsManager::Secret",
+                    "LogicalResourceId": secret_prefix + "456",
+                    "PhysicalResourceId": "secret-1",
+                },
+            ]
+        }
+
+    def describe(DBInstanceIdentifier):
+        assert DBInstanceIdentifier == "db-1"
+        return {"DBInstances": [{"Endpoint": {"Address": "floci", "Port": 7009}}]}
+
+    def secret(SecretId):
+        assert SecretId == "secret-1"
+        return {
+            "SecretString": json.dumps(
+                {"username": "app", "password": "a@b", "dbname": target + "db"}
+            )
+        }
+
+    clients = {
+        "cloudformation": SimpleNamespace(list_stack_resources=list_resources),
+        "rds": SimpleNamespace(describe_db_instances=describe),
+        "secretsmanager": SimpleNamespace(get_secret_value=secret),
+    }
+    monkeypatch.setattr(local_db_url.boto3, "client", lambda service: clients[service])
+    local_db_url.main()
+    host = "floci" if docker_network else "localhost"
+    assert (
+        capsys.readouterr().out.strip()
+        == f"postgresql://app:a%40b@{host}:7009/{target}db"
+    )
+
+
+@pytest.mark.parametrize("failure", ["", "--mock", "--app"])
+def test_verify_checks_both_databases_and_propagates_failures(tmp_path, failure):
+    root = Path(__file__).resolve().parent.parent
+    (tmp_path / "script").mkdir()
+    (tmp_path / "script" / "env").write_text("")
+    (tmp_path / "db").symlink_to(root / "db", target_is_directory=True)
+    # Shell functions replace external tools, never touching the developer's Floci.
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            """
+uv() {
+    case " $* " in
+        *" --mock "*) echo mock-url ;;
+        *" --app "*) echo app-url ;;
+        *) return 1 ;;
+    esac
+}
+docker() {
+    cat >/dev/null
+    echo "called: $*"
+    case "$FAILURE:$*" in
+        --mock:*mock-url*|--app:*app-url*) return 1 ;;
+    esac
+}
+export -f uv docker
+source "$VERIFY"
+""",
+        ],
+        cwd=tmp_path,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "FAILURE": failure,
+            "VERIFY": str(root / "script/db/verify"),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert (result.returncode != 0) == bool(failure)
+    assert "mock-url" in result.stdout
+    assert ("app-url" in result.stdout) == (failure != "--mock")
 
 
 def test_env_file_reads_key_value_pairs(tmp_path):

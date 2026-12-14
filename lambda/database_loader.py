@@ -27,7 +27,7 @@ before giving up on the resource.
 import json
 import os
 import traceback
-import urllib.request
+from cfn_response import respond as _cfn_respond
 
 from court_db import DatabaseConfig, court_case_repository
 from court_db.seed import load_fixtures, use_test_phone
@@ -104,26 +104,4 @@ def _seed_data() -> dict:
 def _respond(event, status, data, reason="See the CloudWatch log stream"):
     # The data lives with the RDS instance; a Delete of the seed resource (or
     # the stack) is answered without touching the database.
-    body = {
-        "Status": status,
-        "Reason": reason,
-        "PhysicalResourceId": event.get("PhysicalResourceId", PHYSICAL_RESOURCE_ID),
-        "StackId": event["StackId"],
-        "RequestId": event["RequestId"],
-        "LogicalResourceId": event["LogicalResourceId"],
-        "Data": data,
-    }
-    _send_response(event["ResponseURL"], body)
-    return body
-
-
-def _send_response(url, body):
-    payload = json.dumps(body).encode()
-    request = urllib.request.Request(
-        url,
-        data=payload,
-        method="PUT",
-        headers={"Content-Type": "", "Content-Length": str(len(payload))},
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        print(f"CloudFormation response accepted: HTTP {response.status}")
+    return _cfn_respond(event, status, data, PHYSICAL_RESOURCE_ID, reason)
