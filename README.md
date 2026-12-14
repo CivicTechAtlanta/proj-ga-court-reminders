@@ -127,9 +127,9 @@ Local Lambdas are ready. Run: ./script/run CourtBotMain script_helpers/events/he
 
 ### Step 5: Try it
 
-Invoke the main Lambda, which asks the database who has a hearing seven days
-or one day out and reports the reminders due for each (eight and two right
-after a start):
+Run the main Lambda. With freshly seeded data, expect eight seven-day
+hearing reminders, two one-day hearing reminders and one warrant warning
+for a missed hearing whose grace period ended yesterday.
 
 ```bash
 ./script/run CourtBotMain
@@ -204,12 +204,13 @@ Server in AWS.
 After changing Lambda code, redeploy and invoke by CDK construct name:
 
 ```bash
-./script/redeploy 
+./script/redeploy
 ./script/run CourtBotMain script_helpers/events/hello-api.json
 ```
 
-The response and any function error print in your terminal. The second argument is a event json file. It is
-optional for Lambdas that accept an empty event:
+The response and any function error print in your terminal. The second
+argument is a JSON event file. You can omit it for Lambdas that accept
+an empty event.
 
 ```bash
 ./script/run CourtBotMessageStatus
@@ -532,9 +533,6 @@ Working on one threshold, the loop is edit, deploy, invoke:
 
 ```bash
 ./script/redeploy
-```
-
-```bash
 ./script/run CourtBotMain script_helpers/events/reminder-run.json
 ```
 
@@ -628,8 +626,8 @@ That catches the obvious cases. It is a habit, not a guarantee.
 
 ```bash
 ./script/test      # unit tests, plus integration tests when the stack is up
-./script/lint          # ruff check
-./script/format       # ruff format
+./script/lint      # ruff check
+./script/format    # ruff format
 ```
 
 ## Testing the reminder cadences
@@ -642,9 +640,9 @@ rather than an unreachable test number.
 You need the local stack running first — work through
 [Getting started](#getting-started) if you have not.
 
-One thing this does not do yet: nothing in the repo turns hearings into
-queued texts on its own. That producer is still to come, so today this gets
-your number into the fixtures and you drive the send yourself — see
+Reseeding updates the database without sending any texts. By default,
+`CourtBotMain` runs in dry-run mode and shows the messages it would queue
+in `would_send`. To send a text to your phone, see
 [Sending a test text locally](#sending-a-test-text-locally).
 
 ### Why you have to reseed
@@ -885,6 +883,6 @@ database anyone depends on.
 | `ARRAIGN` / `PRELIM` | Arraignment / preliminary hearing. See the [reference data](lambda/court_db/seed/postgres/02-reference-data.sql) for all hearing types and courtroom codes. |
 | `JC1` | Justice Center Courtroom 1 in the mock data. |
 | `7/1` | The two hearing reminders go out seven days and one day before court. |
-| SMS | Short Message Service, the text messages sent through TrueDialog. |
-| E.164 | International phone number format. The sender converts `(404) 555-0101` to `+14045550101`. |
-| GSM-7 | The character set the reminder tests check so each message fits in one SMS segment. |
+| `SMS` | Short Message Service, the text messages sent through TrueDialog. |
+| `E.164` | International phone number format. The sender converts `(404) 555-0101` to `+14045550101`. |
+| `GSM-7` | The SMS character set used to check that each hearing reminder fits in one segment. The warrant warning spans multiple segments. |

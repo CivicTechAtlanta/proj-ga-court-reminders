@@ -71,7 +71,6 @@ def test_an_event_can_force_a_dry_run(monkeypatch):
     main.handler({"threshold": "WARRANT", "dry_run": True}, None)
 
     assert [sender.threshold for sender in built] == [ReminderThreshold.WARRANT]
-
     assert isinstance(built[0].outbox, DryRunOutbox)
 
 
