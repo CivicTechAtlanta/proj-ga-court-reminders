@@ -657,14 +657,15 @@ Reseeding re-anchors everything to today:
 reseeded postgres/courtdb
 
 rows loaded
-  tblLookup         4
-  tblEventType      5
-  tblParty         17
-  tblCase          13
-  tblCaseParty     17
-  tblPartyPhone    20
-  tblEvent          6
-  tblCaseEvent     27
+  tblLookup             4
+  tblEventType          5
+  tblParty             17
+  tblCase              17
+  tblCaseCompliance     5
+  tblCaseParty         21
+  tblPartyPhone        20
+  tblEvent              6
+  tblCaseEvent         27
 
 hearings the reminder query returns
   seven days out    13
@@ -677,6 +678,12 @@ fire on, and the reseed exits non-zero rather than letting you test against
 silence — an empty reminder run looks exactly like one with nothing due.
 
 This drops and reloads every table, so anything you added by hand is gone.
+
+Run [open_compliance_cases.sql](db/queries/open_compliance_cases.sql) against
+either mock database after reseeding. Expect two cases. Case 000115 (`FTA`)
+was due yesterday. Case 000116 (`FTASB`) is due in 32 days and has one prior
+compliance record. The query excludes the completed record on 000117 and
+the closed case 000118. See the [glossary](#glossary) for the compliance codes.
 
 ### Putting your own phone in the fixtures
 
@@ -858,3 +865,18 @@ hand, your number included, is gone the next Monday**. A deploy that changes
 the seed scripts reseeds too. The schedule exists only in AWS mode; on Floci a
 person runs `./script/db/reset`. Nothing in this stack is safe to point at a
 database anyone depends on.
+
+## Glossary
+
+| Term | Meaning in this project |
+|---|---|
+| `FTA` | Failure to appear. Someone missed a scheduled court date. |
+| `FTASB` | A failure to appear that qualifies for the 30-day grace period. `SB` stands for Senate Bill. |
+| `CR` | Prefix used for criminal cases in the mock data, as in `CR-2026-000115`. |
+| `FNU` / `LNU` | First name unknown / last name unknown. These are placeholders in the court records. |
+| `ARRAIGN` / `PRELIM` | Arraignment / preliminary hearing. See the [reference data](lambda/court_db/seed/postgres/02-reference-data.sql) for all hearing types and courtroom codes. |
+| `JC1` | Justice Center Courtroom 1 in the mock data. |
+| `7/1` | The two hearing reminders go out seven days and one day before court. |
+| SMS | Short Message Service, the text messages sent through TrueDialog. |
+| E.164 | International phone number format. The sender converts `(404) 555-0101` to `+14045550101`. |
+| GSM-7 | The character set the reminder tests check so each message fits in one SMS segment. |
