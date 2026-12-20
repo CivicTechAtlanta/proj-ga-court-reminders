@@ -69,6 +69,8 @@ def _send(client, request, log=None, reminder_id=None):
         return {"sent": False, "duplicate": True, "reminder_id": reminder_id}
 
     result = client.send_message(request["to"], request["message"])
+    # TODO: When adding a sent-message tracking table, store TrueDialog's
+    # message/action ID (result.action_id) alongside the tracked message record.
     if reminder_id:
         log.record(reminder_id)
 
