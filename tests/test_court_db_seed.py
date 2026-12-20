@@ -13,6 +13,7 @@ from court_db.seed import (
     split_batches,
     use_test_phone,
 )
+from reminders import ReminderThreshold
 
 SQL_DIR = SEED_ROOT / "sqlserver"
 POSTGRES_SQL_DIR = SEED_ROOT / "postgres"
@@ -141,13 +142,11 @@ def test_fixtures_match_the_postgres_seed_row_for_row():
         "'26CR000111'",
         "'DOE, JANE'",
         "'O''Brien'",
-        # The 7/3/1 reminder ladder, which must exist in both engines or a
+        # The 7/1 reminder ladder, which must exist in both engines or a
         # threshold that works locally finds nothing in AWS.
         "'CR-2026-000112'",
-        "'CR-2026-000113'",
         "'CR-2026-000114'",
         "'+14045550116'",
-        "'+14045550117'",
         "'+14045550118'",
     ]:
         assert literal in postgres and literal in sqlserver
@@ -240,11 +239,9 @@ def test_postgres_scripts_cover_every_table():
 def test_the_ladder_cases_are_the_ones_the_fixtures_seed():
     """Both engines must carry every case use_test_phone rewrites, or a
     developer's number lands in one environment and not the other."""
-    assert LADDER_CASES == {
-        7: "CR-2026-000112",
-        3: "CR-2026-000113",
-        1: "CR-2026-000114",
-    }
+    assert LADDER_CASES == {7: "CR-2026-000112", 1: "CR-2026-000114"}
+    # One case for each threshold the daily run texts on.
+    assert set(LADDER_CASES) == {threshold.days for threshold in ReminderThreshold}
     for sql_dir in (POSTGRES_SQL_DIR, Path(SQL_DIR)):
         fixtures = (sql_dir / "03-fixtures.sql").read_text()
         for case_number in LADDER_CASES.values():
@@ -258,11 +255,7 @@ def test_use_test_phone_rewrites_one_row_per_lead_time_and_commits():
 
     (target,) = connections
     assert target.committed is True
-    assert rewritten == {
-        "7": "CR-2026-000112",
-        "3": "CR-2026-000113",
-        "1": "CR-2026-000114",
-    }
+    assert rewritten == {"7": "CR-2026-000112", "1": "CR-2026-000114"}
     # One statement per ladder case, and nothing else touched.
     assert len(target.log) == len(LADDER_CASES)
     for statement in target.log:

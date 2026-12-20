@@ -47,8 +47,8 @@ def test_the_scheduled_run_covers_every_threshold(monkeypatch):
     response = main.handler({"source": "aws.events"}, None)
 
     assert [sender.threshold for sender in built] == list(ReminderThreshold)
-    assert body(response)["thresholds"] == ["SEVEN_DAYS", "THREE_DAYS", "ONE_DAY"]
-    assert body(response)["queued"] == 3
+    assert body(response)["thresholds"] == ["SEVEN_DAYS", "ONE_DAY"]
+    assert body(response)["queued"] == 2
     assert response["statusCode"] == 200
 
 
@@ -86,9 +86,9 @@ def test_without_the_flag_the_stack_decides_whether_to_queue(monkeypatch):
 def test_one_broken_threshold_does_not_stop_the_others(monkeypatch):
     """Somebody's hearing is tomorrow: a failure in the seven-day copy must
     not take the one-day reminders down with it."""
-    built = record_senders(monkeypatch, failing={"THREE_DAYS"})
+    built = record_senders(monkeypatch, failing={"SEVEN_DAYS"})
 
-    with pytest.raises(RuntimeError, match="THREE_DAYS"):
+    with pytest.raises(RuntimeError, match="SEVEN_DAYS"):
         main.handler({}, None)
 
     assert [sender.threshold for sender in built] == list(ReminderThreshold)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-seed the court database in Floci, re-anchoring the 7/3/1 fixture dates.
+# Re-seed the court database in Floci, re-anchoring the 7/1 fixture dates.
 #
 #   ./script/db/reset                 the fixtures as they ship
 #   ./script/db/reset +14045551234    with your own number on the clean case
