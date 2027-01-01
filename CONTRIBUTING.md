@@ -14,8 +14,7 @@ We generally do development tied to GitHub issues.  Do development on a branch w
 ## Local Development Setup
 
 For the full local stack, follow [Getting started](README.md#getting-started).
-Once the tools and credentials are in place, [Clone and start](README.md#step-4-clone-and-start)
-covers the first run.
+After you configure credentials, [start the local stack](README.md#step-4-start-the-local-stack).
 
 ## Running Tests and Linting
 
@@ -37,7 +36,8 @@ The [Test workflow](.github/workflows/test.yml) runs these checks in its
 Lint and test job. Its separate Synthesize CDK stacks job runs on pull
 requests and pushes to main. To reproduce that job after `uv sync --locked`,
 use Node.js 22 and the AWS CDK CLI (`npm install --global aws-cdk`) with
-a running container engine for Lambda bundling in both modes.
+a running container engine for Lambda bundling in both modes. On ARM64
+Linux, the AWS mode requires support for running amd64 containers.
 
 ```bash
 uv run cdk synth --quiet --output cdk.out.aws
