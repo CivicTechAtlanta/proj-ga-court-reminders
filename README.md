@@ -9,8 +9,8 @@ to real AWS with RDS SQL Server.
 
 ## Getting started
 
-Follow these steps in order on a fresh machine. Steps 1 and 2 install tools;
-step 4 starts everything with one command.
+Follow these steps in order on a fresh machine. Install the tools, clone the repository,
+fill in the credentials, then start the local stack.
 
 ### Step 1: Install the tools (every platform)
 
@@ -19,7 +19,7 @@ step 4 starts everything with one command.
 | [Git](https://git-scm.com/downloads) | package manager or installer |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | Python package manager; installs Python itself if needed |
 | [Node.js](https://nodejs.org/en/download) 22 or 24 LTS | installer, or a version manager such as [mise](https://mise.jdx.dev/) |
-| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) | installer; used for deploying to real AWS (the local stack does not need it) |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) | required by `./script/setup` to write the local secret in Floci and for AWS deployments |
 
 ### Step 2: Install a container engine
 
@@ -81,9 +81,14 @@ inside WSL, clone the repository into the WSL filesystem (not under `/mnt/c`),
 and run all commands from the WSL terminal. The team may not be able to
 troubleshoot Windows-specific issues during meetups.
 
-### Step 3: Put your credentials in place (all routes need this)
+### Step 3: Clone the repository and configure credentials
+
+If you already have a checkout, run the copy command from its root only
+if you do not already have a `.env` file.
 
 ```bash
+git clone https://github.com/CivicTechAtlanta/proj-ga-court-reminders.git
+cd proj-ga-court-reminders
 cp .template.env .env
 ```
 
@@ -101,11 +106,9 @@ Leave `TRUEDIALOG_CHANNEL_ID` at `22`. That is the account's default number.
 commit](#credentials-and-what-never-to-commit).
 
 
-### Step 4: Clone and start
+### Step 4: Start the local stack
 
 ```bash
-git clone https://github.com/CivicTechAtlanta/proj-ga-court-reminders.git
-cd proj-ga-court-reminders
 ./script/setup
 ```
 
